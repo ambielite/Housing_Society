@@ -132,6 +132,7 @@ const ResidentListPage = () => {
                     const floor = floorsById.get(unit.floorId);
                     const tower = floor && towersById.get(floor.towerId);
                     (assignments[residentKey] ||= []).push({
+                        unitName: unit.unitName || unit.name,
                         unitNumber: unit.unitNumber,
                         towerName: tower?.name
                     });
@@ -259,7 +260,12 @@ const ResidentListPage = () => {
                     resident.mobile,
                     resident.alternateMobile,
                     resident.role,
-                    resident.status
+                    resident.status,
+                    ...(residentUnits[resident.id] || []).flatMap((assignment) => [
+                        assignment.towerName,
+                        assignment.unitName,
+                        assignment.unitNumber
+                    ])
                 ].some(
                     (value) =>
                         String(value || "")
@@ -270,7 +276,7 @@ const ResidentListPage = () => {
             }
         );
 
-    }, [residents, search]);
+    }, [residents, residentUnits, search]);
 
 
     const openCreate = () => {
@@ -557,7 +563,7 @@ const ResidentListPage = () => {
 
                         <input
                             aria-label="Search residents"
-                            placeholder="Search name, mobile, email, role..."
+                            placeholder="Search name, mobile, email, tower, unit, or role..."
                             value={search}
                             onChange={(event) =>
                                 setSearch(
@@ -627,7 +633,7 @@ const ResidentListPage = () => {
                         <p>
 
                             {search
-                                ? "Try another name, mobile number, email, or role."
+                                ? "Try another name, mobile number, email, tower, unit, or role."
                                 : "Add your first resident to start managing the resident directory."}
 
                         </p>

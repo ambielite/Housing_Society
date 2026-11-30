@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Megaphone, Plus, RefreshCw, SquarePen, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Megaphone, Plus, RefreshCw, Search, SquarePen, Trash2, X } from 'lucide-react';
 import api from '../../../lib/axios';
 
 const emptyForm = { title: '', description: '', startsOn: '', endsOn: '', websiteEnabled: false, websiteUrl: '', isActive: true };
@@ -9,6 +9,19 @@ const todayDateInputValue = () => {
   return localDate.toISOString().slice(0, 10);
 };
 const responseRows = (response) => response?.data?.data ?? [];
+const searchValue = (record) => Object.values(record)
+  .filter((value) => value !== null && value !== undefined && ['string', 'number', 'boolean'].includes(typeof value))
+  .flatMap((value) => {
+    const text = String(value);
+    const date = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!date) return [text];
+    const [, year, month, day] = date;
+    const monthName = new Date(`${year}-${month}-${day}T00:00:00`).toLocaleDateString(undefined, { month: 'short' });
+    return [text, `${month}/${day}/${year}`, `${day}/${month}/${year}`, `${monthName} ${day} ${year}`, `${day} ${monthName} ${year}`];
+  })
+  .join(' ')
+  .toLocaleLowerCase()
+  .replace(/[^\p{L}\p{N}]/gu, '');
 const dateLabel = (value) => {
   if (!value) return '—';
   const date = String(value).slice(0, 10);
@@ -28,6 +41,8 @@ const imageUrl = (path) => {
 export default function AdvertisementPage() {
   const minAdDate = todayDateInputValue();
   const [ads, setAds] = useState([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -37,6 +52,14 @@ export default function AdvertisementPage() {
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [expandedDescriptions, setExpandedDescriptions] = useState({});
+  const filteredAds = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    return ads.filter((ad) => {
+      const matchesSearch = !query || searchValue(ad).includes(query);
+      const matchesStatus = !statusFilter || (statusFilter === 'active' ? ad.is_active : !ad.is_active);
+      return matchesSearch && matchesStatus;
+    });
+  }, [ads, search, statusFilter]);
 
   useEffect(() => {
     if (!image) { setImagePreviewUrl(''); return undefined; }
@@ -92,13 +115,14 @@ export default function AdvertisementPage() {
     {error && <div className="society-error" role="alert">{error}</div>}
     <section className="society-list-panel">
       <div className="society-list-heading"><div><h2>Advertisements</h2><p>Set each banner’s active dates for residents.</p></div><button className="society-add-button" onClick={openCreate}><Plus size={17}/> Create advertisement</button></div>
-      {loading ? <div className="society-loading">Loading advertisements…</div> : ads.length ? <div className="advertisement-table-wrap"><table className="society-table advertisement-table"><thead><tr><th>Advertisement</th><th>Active dates</th><th>Total views</th><th>Status</th><th>Actions</th></tr></thead><tbody>{ads.map((ad) => <tr key={ad.id}>
+      <div className="society-toolbar"><label className="society-search"><Search size={17}/><input aria-label="Search advertisements" placeholder="Search advertisements by any detail..." value={search} onChange={(event) => setSearch(event.target.value)}/></label><select className="input toolbar-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter advertisements by status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+      {loading ? <div className="society-loading">Loading advertisements…</div> : filteredAds.length ? <div className="advertisement-table-wrap"><table className="society-table advertisement-table"><thead><tr><th>Advertisement</th><th>Active dates</th><th>Total views</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filteredAds.map((ad) => <tr key={ad.id}>
         <td><div className="advertisement-title-cell"><div><strong>{ad.title}</strong>{ad.description && <><small className={`advertisement-description${expandedDescriptions[ad.id] ? ' expanded' : ''}`}>{ad.description}</small>{ad.description.length > 100 && <button type="button" className="advertisement-description-toggle" aria-expanded={Boolean(expandedDescriptions[ad.id])} onClick={() => setExpandedDescriptions((current) => ({ ...current, [ad.id]: !current[ad.id] }))}>{expandedDescriptions[ad.id] ? 'Show less' : 'Show more'}</button>}</>}</div></div></td>
         <td>{dateLabel(ad.starts_on)}<small>to {dateLabel(ad.ends_on)}</small></td>
         <td>{ad.total_resident_views}</td>
         <td><span className={`security-status-pill advertisement-status ${String(ad.display_status).toLowerCase()}`}>{ad.display_status}</span></td>
         <td><div className="advertisement-actions"><button type="button" className="security-table-icon-action" title="Edit" aria-label={`Edit ${ad.title}`} onClick={() => openEdit(ad)}><SquarePen size={17}/></button><button type="button" className="society-workflow-action" onClick={() => toggleActive(ad)}>{ad.is_active ? 'Deactivate' : 'Activate'}</button><button type="button" className="security-table-icon-action is-delete" title="Delete" aria-label={`Delete ${ad.title}`} onClick={() => remove(ad)}><Trash2 size={17}/></button></div></td>
-      </tr>)}</tbody></table></div> : <div className="society-empty"><Megaphone size={25}/><h3>No advertisements yet</h3><p>Create a banner to display it on the resident home screen.</p><button className="society-add-button" onClick={openCreate}><Plus size={16}/> Create advertisement</button></div>}
+      </tr>)}</tbody></table></div> : ads.length ? <div className="society-empty"><Megaphone size={25}/><h3>No matching advertisements</h3><p>Try another title, description, date, website, status, or view detail.</p></div> : <div className="society-empty"><Megaphone size={25}/><h3>No advertisements yet</h3><p>Create a banner to display it on the resident home screen.</p><button className="society-add-button" onClick={openCreate}><Plus size={16}/> Create advertisement</button></div>}
     </section>
     {formOpen && <div className="society-modal-layer" onMouseDown={(event) => event.target === event.currentTarget && !busy && setFormOpen(false)}><section className="society-form-modal security-record-modal advertisement-modal" role="dialog" aria-modal="true" aria-labelledby="advertisement-form-title">
       <header className="society-form-header"><div><h2 id="advertisement-form-title">{editing ? 'Edit advertisement' : 'Create advertisement'}</h2><p>Residents see active ads until the end date or until they dismiss them.</p></div><button className="modal-close-btn" aria-label="Close" disabled={busy} onClick={() => setFormOpen(false)}><X size={18}/></button></header>

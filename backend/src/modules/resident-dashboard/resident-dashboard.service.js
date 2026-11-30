@@ -44,22 +44,24 @@ const getResidentProfile = async (user) => {
   };
 };
 
-const listResidentNotifications = async (user) => {
+const listResidentNotifications = async (user, includeRead = false) => {
   if (!user.societyId) return [];
   await noticesService.processSchedule();
   const result = await query(
     `SELECT notification.id, notification.title, notification.message,
             notification.notification_type, notification.priority,
             notification.reference_type, notification.reference_id, notification.created_at,
+            notification.is_read,
             COALESCE(notification.data, '{}'::jsonb) || CASE WHEN notice.id IS NULL THEN '{}'::jsonb ELSE
               jsonb_build_object('scheduledAt', notice.scheduled_at, 'expiresAt', notice.expires_at) END AS data
        FROM notifications notification LEFT JOIN notices notice
          ON notification.reference_type = 'NOTICE' AND notice.id = notification.reference_id
         AND notice.society_id = notification.society_id
       WHERE notification.society_id = $1 AND notification.user_id = $2 AND notification.channel = 'IN_APP'
-        AND notification.is_read = false AND notification.status IN ('PENDING', 'SENT', 'DELIVERED')
+        AND ($3::boolean OR notification.is_read = false)
+        AND notification.status IN ('PENDING', 'SENT', 'DELIVERED')
       ORDER BY notification.created_at DESC LIMIT 50`,
-    [user.societyId, user.id],
+    [user.societyId, user.id, includeRead],
   );
   return result.rows;
 };
@@ -73,6 +75,26 @@ const markResidentNotificationRead = async (user, notificationId) => {
   );
   if (!result.rows[0]) throw new ApiError(404, 'Notification not found');
   return result.rows[0];
+};
+
+const markAllResidentNotificationsRead = async (user) => {
+  if (!user?.societyId) return { updatedCount: 0 };
+  const result = await query(
+    `UPDATE notifications SET is_read = true, read_at = COALESCE(read_at, now()), updated_at = now()
+      WHERE society_id = $1 AND user_id = $2 AND channel = 'IN_APP' AND is_read = false
+        AND status IN ('PENDING', 'SENT', 'DELIVERED')`,
+    [user.societyId, user.id],
+  );
+  return { updatedCount: result.rowCount || 0 };
+};
+
+const clearResidentNotifications = async (user) => {
+  if (!user?.societyId) return { deletedCount: 0 };
+  const result = await query(
+    `DELETE FROM notifications WHERE society_id = $1 AND user_id = $2 AND channel = 'IN_APP'`,
+    [user.societyId, user.id],
+  );
+  return { deletedCount: result.rowCount || 0 };
 };
 
 const listResidentCommunityEvents = async (user) => {
@@ -294,4 +316,4 @@ const getDashboard = async (user) => {
   };
 };
 
-module.exports = { getDashboard, getResidentProfile, listResidentNotifications, markResidentNotificationRead, listSocietyStaff, registerResidentForCommunityEvent };
+module.exports = { getDashboard, getResidentProfile, listSocietyStaff, listResidentNotifications, markResidentNotificationRead, markAllResidentNotificationsRead, clearResidentNotifications, registerResidentForCommunityEvent };

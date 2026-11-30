@@ -1,9 +1,22 @@
-import { Fragment, useEffect, useState } from 'react';
-import { Baby, ChevronDown, Plus, RefreshCw, SquarePen, Trash2, Users, X } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Baby, ChevronDown, Plus, RefreshCw, Search, SquarePen, Trash2, Users, X } from 'lucide-react';
 import communityApi from '../api/community.api';
 import { confirmDashboardAction } from '../../../lib/dashboardConfirmation.js';
 
 const rowsFrom = (response) => response?.data?.data ?? response?.data ?? [];
+const searchValue = (record) => Object.values(record)
+  .filter((value) => value !== null && value !== undefined && ['string', 'number', 'boolean'].includes(typeof value))
+  .flatMap((value) => {
+    const text = String(value);
+    const date = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!date) return [text];
+    const [, year, month, day] = date;
+    const monthName = new Date(`${year}-${month}-${day}T00:00:00`).toLocaleDateString(undefined, { month: 'short' });
+    return [text, `${month}/${day}/${year}`, `${day}/${month}/${year}`, `${monthName} ${day} ${year}`, `${day} ${monthName} ${year}`];
+  })
+  .join(' ')
+  .toLocaleLowerCase()
+  .replace(/[^\p{L}\p{N}]/gu, '');
 const registrationDeadlineError = (form) => {
   if (!form.registrationRequired || !form.date || !form.timeHour || !form.timeMinute || !form.timePeriod || !form.endTimeHour || !form.endTimeMinute || !form.endTimePeriod || !form.registrationDeadlineDate || !form.registrationDeadlineHour || !form.registrationDeadlineMinute || !form.registrationDeadlinePeriod) return '';
   if (form.registrationDeadlineDate > form.date) return 'Registration deadline cannot be after the activity date.';
@@ -31,6 +44,7 @@ export default function KidsActivitiesPanel() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   };
   const [activities, setActivities] = useState([]);
+  const [search, setSearch] = useState('');
   const [registrations, setRegistrations] = useState({});
   const [expanded, setExpanded] = useState(null);
   const [expandedDescriptions, setExpandedDescriptions] = useState({});
@@ -42,6 +56,11 @@ export default function KidsActivitiesPanel() {
   const emptyForm = { name: '', description: '', date: '', timeHour: '', timeMinute: '', timePeriod: '', endTimeHour: '', endTimeMinute: '', endTimePeriod: '', minimumAge: '', maximumAge: '', winnerPrize: '', registrationRequired: true, registrationDeadlineDate: '', registrationDeadlineHour: '', registrationDeadlineMinute: '00', registrationDeadlinePeriod: 'AM' };
   const [form, setForm] = useState(emptyForm);
   const [editActivity, setEditActivity] = useState(null);
+  const filteredActivities = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    if (!query) return activities;
+    return activities.filter((activity) => searchValue(activity).includes(query));
+  }, [activities, search]);
   const updateActivityForm = (changes) => {
     const nextForm = { ...form, ...changes };
     setForm(nextForm);
@@ -117,9 +136,10 @@ export default function KidsActivitiesPanel() {
       <div className="society-row-actions"><button className="society-workflow-action" onClick={load}><RefreshCw size={15}/> Refresh</button><button className="society-add-button" onClick={openCreate}><Plus size={17}/> Create activity</button></div>
     </div>
     {error && <div className="society-error" role="alert">{error}</div>}
-    {loading ? <div className="society-loading">Loading kids activities…</div> : activities.length ? <div className="society-table-wrap">
+    <div className="society-toolbar"><label className="society-search"><Search size={17}/><input aria-label="Search kids activities" placeholder="Search activities by any detail..." value={search} onChange={(event) => setSearch(event.target.value)}/></label></div>
+    {loading ? <div className="society-loading">Loading kids activities…</div> : filteredActivities.length ? <div className="society-table-wrap">
       <table className="society-table kids-activities-table"><thead><tr><th>Activity</th><th>Date</th><th>Time</th><th>Age range</th><th>Winner prize</th><th>Registration</th><th>Children</th><th>Actions</th></tr></thead>
-        <tbody>{activities.map((activity) => <Fragment key={activity.id}>
+        <tbody>{filteredActivities.map((activity) => <Fragment key={activity.id}>
           <tr key={activity.id}>
             <td className="kids-activity-cell"><span className={`security-status-pill kids-activity-status ${String(activity.status || '').toLowerCase().replaceAll('_', '-')}`}>{activity.status}</span><strong>{activity.name}</strong><small>{expandedDescriptions[activity.id] || (activity.description || '').length <= 150 ? activity.description : `${activity.description.slice(0, 150).trimEnd()}...`}</small>{(activity.description || '').length > 150 && <button type="button" className="kids-activity-description-toggle" onClick={() => setExpandedDescriptions((current) => ({ ...current, [activity.id]: !current[activity.id] }))}>{expandedDescriptions[activity.id] ? 'Show less' : 'Show more'}</button>}</td>
             <td>{dateLabel(activity.activity_date)}</td><td><small>From {timeLabel(activity.activity_time)}</small><small>To {timeLabel(activity.activity_end_time || activity.activity_time)}</small></td>
@@ -135,7 +155,7 @@ export default function KidsActivitiesPanel() {
           </div></td></tr>}
         </Fragment>)}</tbody>
       </table>
-    </div> : <div className="society-empty"><Baby size={24}/><h3>No kids activities yet</h3><p>Create an activity to notify residents and collect registrations.</p><button className="society-add-button" onClick={openCreate}><Plus size={16}/> Create first activity</button></div>}
+    </div> : activities.length ? <div className="society-empty"><Baby size={24}/><h3>No matching activities</h3><p>Try another activity name, description, date, age, prize, or registration detail.</p></div> : <div className="society-empty"><Baby size={24}/><h3>No kids activities yet</h3><p>Create an activity to notify residents and collect registrations.</p><button className="society-add-button" onClick={openCreate}><Plus size={16}/> Create first activity</button></div>}
     {showForm && <div className="society-modal-layer" onMouseDown={(event) => event.target === event.currentTarget && !busy && setShowForm(false)}><section className="society-form-modal security-record-modal community-record-modal kids-activity-modal" role="dialog" aria-modal="true" aria-labelledby="kids-activity-title">
       <header className="society-form-header"><div><span className="society-eyebrow">COMMUNITY · KIDS ACTIVITIES</span><h2 id="kids-activity-title">{editActivity ? 'Edit kids activity' : 'Create kids activity'}</h2><p>Residents of this society will receive an in-app notification.</p></div><button className="modal-close-btn" aria-label="Close" disabled={busy} onClick={() => setShowForm(false)}><X size={18}/></button></header>
       {error && <p className="security-form-error" role="alert">{error}</p>}
