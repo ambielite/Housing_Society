@@ -9,6 +9,7 @@ const vehiclesRoutes = require('../modules/vehicles/vehicles.routes');
 const vendorsRoutes = require('../modules/vendors/vendors.routes');
 const approvalsRoutes = require('../modules/approvals/approvals.routes');
 const procurementRoutes = require('../modules/procurement/procurement.routes');
+const bulkPurchasingRoutes = require('../modules/bulk-purchasing/bulk-purchasing.routes');
 const purchaseOrdersRoutes = require('../modules/purchase-orders/purchase-orders.routes');
 const vendorInvoicesRoutes = require('../modules/purchase-orders/vendor-invoices.routes');
 
@@ -49,6 +50,7 @@ router.use('/vehicles', vehiclesRoutes);
 router.use('/vendors', vendorsRoutes);
 router.use('/approvals', approvalsRoutes);
 router.use('/procurement', procurementRoutes);
+router.use('/bulk-purchasing', bulkPurchasingRoutes);
 router.use('/purchase-orders', purchaseOrdersRoutes);
 router.use('/vendor-invoices', vendorInvoicesRoutes);
 

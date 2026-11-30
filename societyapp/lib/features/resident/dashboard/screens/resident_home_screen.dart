@@ -204,6 +204,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
                         event['type'] == 'notice-published' ||
                         event['type'] == 'kids-activity-published' ||
                         event['type'] == 'community-event-updated' ||
+                        event['type'] == 'bulk-purchase-updated' ||
                         event['type'] == 'advertisement-updated')) {
                   unawaited(_refreshNotifications());
                   unawaited(_refreshDashboard().catchError((_) {}));
@@ -303,6 +304,10 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
         if (event.endAt != null && event.endAt!.isAfter(now)) event.endAt!,
         if (event.registrationStartAt != null && event.registrationStartAt!.isAfter(now)) event.registrationStartAt!,
         if (event.registrationEndAt != null && event.registrationEndAt!.isAfter(now)) event.registrationEndAt!,
+      ]),
+      ...dashboard.bulkPurchases.expand((poll) => [
+        if (poll.votingStartsAt != null && poll.votingStartsAt!.isAfter(now)) poll.votingStartsAt!,
+        if (poll.votingEndsAt != null && poll.votingEndsAt!.isAfter(now)) poll.votingEndsAt!,
       ]),
     ]..sort();
     if (upcomingExpiries.isEmpty) return;
@@ -1311,6 +1316,21 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
     });
   }
 
+  Future<void> _submitBulkPurchaseResponse(
+    ResidentBulkPurchasePoll poll,
+    String choice,
+    String opinion,
+  ) async {
+    await ResidentDashboardApi.submitBulkPurchaseResponse(
+      widget.user.accessToken,
+      poll.id,
+      choice: choice,
+      opinion: opinion,
+    );
+    await _refreshDashboard();
+    await _refreshNotifications();
+  }
+
   void _handleBack() {
     if (_activeSection == _ResidentSection.home && _sectionHistory.isEmpty) {
       return;
@@ -1548,6 +1568,22 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
                                         ..._visibleCommunityEvents(dashboard).map((event) => Padding(
                                           padding: const EdgeInsets.only(bottom: 10),
                                           child: _communityEventCard(event),
+                                        )),
+                                      ],
+                                      if (dashboard.bulkPurchases.isNotEmpty) ...[
+                                        const SizedBox(height: 18),
+                                        _sectionTitle(
+                                          'Bulk purchasing',
+                                          trailing: '${dashboard.bulkPurchases.length} polls',
+                                        ),
+                                        const SizedBox(height: 13),
+                                        ...dashboard.bulkPurchases.map((poll) => Padding(
+                                          padding: const EdgeInsets.only(bottom: 10),
+                                          child: _BulkPurchasePollCard(
+                                            poll: poll,
+                                            onSubmit: (choice, opinion) =>
+                                                _submitBulkPurchaseResponse(poll, choice, opinion),
+                                          ),
                                         )),
                                       ],
                                       const SizedBox(height: 16),
@@ -3926,4 +3962,154 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
     if (parts.isEmpty) return 'R';
     return parts.take(2).map((part) => part[0].toUpperCase()).join();
   }
+}
+
+class _BulkPurchasePollCard extends StatefulWidget {
+  const _BulkPurchasePollCard({required this.poll, required this.onSubmit});
+
+  final ResidentBulkPurchasePoll poll;
+  final Future<void> Function(String choice, String opinion) onSubmit;
+
+  @override
+  State<_BulkPurchasePollCard> createState() => _BulkPurchasePollCardState();
+}
+
+class _BulkPurchasePollCardState extends State<_BulkPurchasePollCard> {
+  late final TextEditingController _opinionController;
+  String _choice = 'INTERESTED';
+  bool _editing = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _choice = widget.poll.myChoice ?? 'INTERESTED';
+    _opinionController = TextEditingController(text: widget.poll.myOpinion ?? '');
+  }
+
+  @override
+  void didUpdateWidget(covariant _BulkPurchasePollCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.poll.myChoice != widget.poll.myChoice || oldWidget.poll.myOpinion != widget.poll.myOpinion) {
+      _choice = widget.poll.myChoice ?? 'INTERESTED';
+      _opinionController.text = widget.poll.myOpinion ?? '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _opinionController.dispose();
+    super.dispose();
+  }
+
+  bool get _votingOpen => widget.poll.status == 'PUBLISHED' &&
+      widget.poll.votingStartsAt != null && widget.poll.votingEndsAt != null &&
+      !DateTime.now().isBefore(widget.poll.votingStartsAt!) &&
+      DateTime.now().isBefore(widget.poll.votingEndsAt!);
+
+  String _dateTimeLabel(BuildContext context, DateTime? value) {
+    if (value == null) return 'To be announced';
+    final date = MaterialLocalizations.of(context).formatMediumDate(value);
+    final time = MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(value));
+    return '$date - $time';
+  }
+
+  Future<void> _submit() async {
+    setState(() { _saving = true; _error = null; });
+    try {
+      await widget.onSubmit(_choice, _opinionController.text.trim());
+      if (!mounted) return;
+      setState(() { _editing = false; });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your response has been saved.')));
+    } catch (error) {
+      if (mounted) setState(() { _error = error.toString(); });
+    } finally {
+      if (mounted) setState(() { _saving = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final poll = widget.poll;
+    final hasResponded = poll.myChoice != null;
+    final opensLater = poll.status == 'PUBLISHED' && poll.votingStartsAt != null && DateTime.now().isBefore(poll.votingStartsAt!);
+    final closed = poll.status != 'PUBLISHED' || (poll.votingEndsAt != null && !DateTime.now().isBefore(poll.votingEndsAt!));
+    final total = poll.responseCount;
+    final interestedRatio = total == 0 ? 0.0 : poll.interestedCount / total;
+
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFFE5EAF3))),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.shopping_bag_outlined, color: AppColors.indigo),
+            const SizedBox(width: 9),
+            Expanded(child: Text(poll.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink))),
+            _statusChip(closed ? 'CLOSED' : opensLater ? 'UPCOMING' : 'OPEN'),
+          ]),
+          const SizedBox(height: 10),
+          Text(poll.description, style: const TextStyle(color: Color(0xFF5B6479), height: 1.45)),
+          if (poll.estimatedUnitPrice != null || poll.minimumOrderQuantity != null) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 14, runSpacing: 6, children: [
+              if (poll.estimatedUnitPrice != null) Text('Est. unit price: INR ${poll.estimatedUnitPrice!.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              if (poll.minimumOrderQuantity != null) Text('Minimum order: ${poll.minimumOrderQuantity}', style: const TextStyle(fontWeight: FontWeight.w600)),
+            ]),
+          ],
+          const SizedBox(height: 9),
+          Text(opensLater ? 'Voting opens ${_dateTimeLabel(context, poll.votingStartsAt)}' : 'Voting closes ${_dateTimeLabel(context, poll.votingEndsAt)}', style: const TextStyle(fontSize: 12, color: Color(0xFF68748A))),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(child: Text('Interested  ${poll.interestedCount}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF17835D)))),
+            Text('Not interested  ${poll.notInterestedCount}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF68748A))),
+          ]),
+          const SizedBox(height: 7),
+          ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: total == 0 ? 0 : interestedRatio, minHeight: 7, backgroundColor: const Color(0xFFEEF1F6), color: const Color(0xFF35A77A))),
+          const SizedBox(height: 6),
+          Text('$total resident${total == 1 ? '' : 's'} responded', style: const TextStyle(fontSize: 11, color: Color(0xFF68748A))),
+          if (_votingOpen && (!hasResponded || _editing)) ...[
+            const SizedBox(height: 15),
+            const Text('Your response', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, children: [
+              ChoiceChip(label: const Text('Interested'), selected: _choice == 'INTERESTED', onSelected: _saving ? null : (_) => setState(() => _choice = 'INTERESTED')),
+              ChoiceChip(label: const Text('Not interested'), selected: _choice == 'NOT_INTERESTED', onSelected: _saving ? null : (_) => setState(() => _choice = 'NOT_INTERESTED')),
+            ]),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _opinionController,
+              enabled: !_saving,
+              maxLines: 3,
+              maxLength: 2000,
+              decoration: const InputDecoration(labelText: 'Opinion or suggestion (optional)', hintText: 'Share what you think about the product or price', border: OutlineInputBorder(), alignLabelWithHint: true),
+            ),
+            if (_error != null) ...[const SizedBox(height: 6), Text(_error!, style: const TextStyle(color: Color(0xFFB42332), fontSize: 12))],
+            Align(alignment: Alignment.centerRight, child: FilledButton.icon(
+              onPressed: _saving ? null : _submit,
+              icon: _saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.send_rounded, size: 16),
+              label: Text(_saving ? 'Submitting' : hasResponded ? 'Update response' : 'Submit response'),
+            )),
+          ] else if (hasResponded) ...[
+            const SizedBox(height: 12),
+            Text('Your response: ${poll.myChoice == 'INTERESTED' ? 'Interested' : 'Not interested'}', style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+            if (poll.myOpinion?.isNotEmpty == true) ...[const SizedBox(height: 5), Text('Your opinion: ${poll.myOpinion}', style: const TextStyle(color: Color(0xFF5B6479)))],
+            if (_votingOpen) Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => setState(() => _editing = true), child: const Text('Edit response'))),
+          ] else if (opensLater) ...[
+            const SizedBox(height: 10),
+            const Text('You can submit your opinion when voting opens.', style: TextStyle(color: Color(0xFF68748A), fontSize: 12)),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _statusChip(String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    decoration: BoxDecoration(color: label == 'OPEN' ? const Color(0xFFE8F6EF) : const Color(0xFFF0F2F6), borderRadius: BorderRadius.circular(20)),
+    child: Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: label == 'OPEN' ? const Color(0xFF168255) : const Color(0xFF68748A))),
+  );
 }

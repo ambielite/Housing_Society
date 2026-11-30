@@ -32,6 +32,7 @@ class ResidentDashboardData {
     this.notices = const [],
     this.kidsActivities = const [],
     this.communityEvents = const [],
+    this.bulkPurchases = const [],
     this.advertisements = const [],
   });
 
@@ -52,6 +53,7 @@ class ResidentDashboardData {
   final List<ResidentNotice> notices;
   final List<ResidentKidsActivity> kidsActivities;
   final List<ResidentCommunityEvent> communityEvents;
+  final List<ResidentBulkPurchasePoll> bulkPurchases;
   final List<ResidentAdvertisement> advertisements;
 
   ResidentDashboardData copyWith({
@@ -74,6 +76,7 @@ class ResidentDashboardData {
     notices: notices,
     kidsActivities: kidsActivities,
     communityEvents: communityEvents,
+    bulkPurchases: bulkPurchases,
     advertisements: advertisements,
   );
 
@@ -125,6 +128,10 @@ class ResidentDashboardData {
       communityEvents: (json['communityEvents'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(ResidentCommunityEvent.fromJson)
+          .toList(),
+      bulkPurchases: (json['bulkPurchases'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(ResidentBulkPurchasePoll.fromJson)
           .toList(),
       advertisements: (json['advertisements'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
@@ -295,6 +302,55 @@ class ResidentCommunityEvent {
     teamName: _string(json['team_name']),
     isFree: json['is_free'] != false,
   );
+}
+
+class ResidentBulkPurchasePoll {
+  const ResidentBulkPurchasePoll({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.status,
+    required this.votingStartsAt,
+    required this.votingEndsAt,
+    this.estimatedUnitPrice,
+    this.minimumOrderQuantity,
+    this.myChoice,
+    this.myOpinion,
+    this.responseCount = 0,
+    this.interestedCount = 0,
+    this.notInterestedCount = 0,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final String status;
+  final DateTime? votingStartsAt;
+  final DateTime? votingEndsAt;
+  final double? estimatedUnitPrice;
+  final int? minimumOrderQuantity;
+  final String? myChoice;
+  final String? myOpinion;
+  final int responseCount;
+  final int interestedCount;
+  final int notInterestedCount;
+
+  factory ResidentBulkPurchasePoll.fromJson(Map<String, dynamic> json) =>
+      ResidentBulkPurchasePoll(
+        id: '${json['id'] ?? ''}',
+        title: _string(json['title']) ?? 'Bulk purchase poll',
+        description: _string(json['description']) ?? '',
+        status: (_string(json['status']) ?? 'PUBLISHED').toUpperCase(),
+        votingStartsAt: DateTime.tryParse('${json['voting_starts_at'] ?? ''}')?.toLocal(),
+        votingEndsAt: DateTime.tryParse('${json['voting_ends_at'] ?? ''}')?.toLocal(),
+        estimatedUnitPrice: double.tryParse('${json['estimated_unit_price'] ?? ''}'),
+        minimumOrderQuantity: int.tryParse('${json['minimum_order_quantity'] ?? ''}'),
+        myChoice: _string(json['my_choice']),
+        myOpinion: _string(json['my_opinion']),
+        responseCount: int.tryParse('${json['response_count'] ?? 0}') ?? 0,
+        interestedCount: int.tryParse('${json['interested_count'] ?? 0}') ?? 0,
+        notInterestedCount: int.tryParse('${json['not_interested_count'] ?? 0}') ?? 0,
+      );
 }
 
 class ResidentProfileDetails {
@@ -496,6 +552,37 @@ class ResidentDashboardApi {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final body = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body) as Map<String, dynamic>;
         throw ResidentDashboardException(_string(body['message']) ?? 'Could not register for this event.');
+      }
+    } on http.ClientException {
+      throw const ResidentDashboardException('Cannot reach the server.');
+    } on TimeoutException {
+      throw const ResidentDashboardException('The server took too long to respond.');
+    } finally {
+      client.close();
+    }
+  }
+
+  static Future<void> submitBulkPurchaseResponse(
+    String accessToken,
+    String pollId, {
+    required String choice,
+    String? opinion,
+  }) async {
+    final client = http.Client();
+    try {
+      final response = await client.post(
+        Uri.parse('$_apiBaseUrl/resident-dashboard/bulk-purchases/$pollId/respond'),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $accessToken',
+        },
+        body: jsonEncode({'choice': choice, 'opinion': opinion}),
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 401) SessionManager.expire();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final body = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body) as Map<String, dynamic>;
+        throw ResidentDashboardException(_string(body['message']) ?? 'Could not save your response.');
       }
     } on http.ClientException {
       throw const ResidentDashboardException('Cannot reach the server.');

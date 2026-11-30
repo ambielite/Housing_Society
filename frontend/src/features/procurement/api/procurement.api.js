@@ -40,3 +40,9 @@ export const decideQuotation = (id, status) => api.patch(`/procurement/quotation
 // --- comparison scores ---
 export const listComparisons = (rfqId) => api.get(`/procurement/rfqs/${rfqId}/comparisons`).then(unwrap);
 export const addComparison = (rfqId, payload) => api.post(`/procurement/rfqs/${rfqId}/comparisons`, payload).then(unwrap);
+
+// --- bulk purchasing resident polls ---
+export const listBulkPurchasePolls = () => api.get('/bulk-purchasing/admin').then(unwrap);
+export const getBulkPurchasePoll = (id) => api.get(`/bulk-purchasing/admin/${id}`).then(unwrap);
+export const createBulkPurchasePoll = (payload) => api.post('/bulk-purchasing/admin', payload).then(unwrap);
+export const updateBulkPurchasePollStatus = (id, status) => api.patch(`/bulk-purchasing/admin/${id}/status`, { status }).then(unwrap);

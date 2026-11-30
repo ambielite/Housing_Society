@@ -2,6 +2,7 @@ const ApiResponse = require('../../common/ApiResponse');
 const asyncHandler = require('../../common/asyncHandler');
 const service = require('./resident-dashboard.service');
 const residentDashboardEvents = require('./residentDashboardEvents');
+const bulkPurchasingService = require('../bulk-purchasing/bulk-purchasing.service');
 
 const streamEvents = asyncHandler(async (req, res) => {
   res.status(200);
@@ -52,4 +53,9 @@ const registerCommunityEvent = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, rsvp, 'Event registration successful', 201);
 });
 
-module.exports = { getDashboard, listSocietyStaff, listNotifications, markNotificationRead, streamEvents, registerCommunityEvent };
+const submitBulkPurchaseResponse = asyncHandler(async (req, res) => {
+  const response = await bulkPurchasingService.submitResponse(req.user, req.params.pollId, req.body);
+  return ApiResponse.success(res, response, 'Your response has been saved');
+});
+
+module.exports = { getDashboard, listSocietyStaff, listNotifications, markNotificationRead, streamEvents, registerCommunityEvent, submitBulkPurchaseResponse };

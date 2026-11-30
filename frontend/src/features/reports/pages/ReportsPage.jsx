@@ -20,6 +20,14 @@ const currency = (value, code = "INR") => value == null ? "Unavailable" : new In
 const display = (value) => value == null || value === "" ? "—" : typeof value === "boolean" ? (value ? "Yes" : "No") : typeof value === "object" ? JSON.stringify(value) : String(value);
 const titleCase = (text) => String(text || "").replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
+const formatDurationMinutes = (value) => {
+    if (value == null || value === "") return value;
+    const minutes = Number(value);
+    if (!Number.isFinite(minutes) || minutes < 0) return value;
+    const totalMinutes = Math.floor(minutes);
+    return `${Math.floor(totalMinutes / 60)} hr ${totalMinutes % 60} min`;
+};
+
 function Metric({ label, value, note, icon: Icon, tone = "blue" }) {
     return <article className="society-stat-card reports-metric"><span className={`society-stat-icon society-stat-icon-${tone}`}><Icon size={18}/></span><div><span className="society-stat-label">{label}</span><strong>{display(value)}</strong>{note && <small className="society-stat-note">{note}</small>}</div></article>;
 }
@@ -112,6 +120,8 @@ export default function ReportsPage() {
         return {
             ...record,
             employeeNameAndCode: [employeeName, employee.employeeCode].filter(Boolean).join(" / ") || record.staffId,
+            overtimeMinutes: formatDurationMinutes(record.overtimeMinutes),
+            workingMinutes: formatDurationMinutes(record.workingMinutes),
         };
     });
     const reportError = Object.entries(errors).map(([key, message]) => `${titleCase(key)}: ${message}`).join(" · ");
