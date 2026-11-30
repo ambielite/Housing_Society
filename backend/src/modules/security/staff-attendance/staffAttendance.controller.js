@@ -58,6 +58,10 @@ const resolveGuardStaffAndCheckShift = async (
                 CASE WHEN s.is_overnight OR s.end_time <= s.start_time
                      THEN interval '1 day' ELSE interval '0 day' END)
                 AT TIME ZONE COALESCE(society.timezone, 'Asia/Kolkata'))
+            AND now() >= ((CAST($3 AS date) + s.end_time +
+                CASE WHEN s.is_overnight OR s.end_time <= s.start_time
+                     THEN interval '1 day' ELSE interval '0 day' END)
+                AT TIME ZONE COALESCE(society.timezone, 'Asia/Kolkata'))
           ORDER BY scheduled_shift_end DESC
           LIMIT 1`,
         [staff.id, req.user.societyId, attendanceDate]
@@ -90,7 +94,9 @@ const resolveGuardStaffAndCheckShift = async (
         [staff.id, req.user.societyId]
     );
     if (!shiftResult.rowCount) {
-        const error = new Error("Attendance is available only during your assigned shift");
+        const error = new Error(allowAfterShiftEnd
+            ? "Check-out is available after your assigned shift ends, for an attendance record checked in during that shift"
+            : "Attendance is available only during your assigned shift");
         error.statusCode = 403;
         throw error;
     }

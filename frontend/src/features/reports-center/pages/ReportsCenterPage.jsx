@@ -91,12 +91,19 @@ const humanize = (value) => String(value ?? '')
   .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
   .replace(/[_-]+/g, ' ')
   .replace(/\b\w/g, (letter) => letter.toUpperCase());
+const formatDurationMinutes = (value) => {
+  const minutes = Number(value);
+  if (!Number.isFinite(minutes) || minutes < 0) return String(value);
+  const totalMinutes = Math.floor(minutes);
+  return `${Math.floor(totalMinutes / 60)} hr ${totalMinutes % 60} min`;
+};
 const formatValue = (value, key = '') => {
   if (value === null || value === undefined || value === '') return '—';
   if (isUuid(value)) return '—';
   if (value instanceof Date) return value.toLocaleString('en-IN');
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'object') return Array.isArray(value) ? `${value.length} records` : '[Details]';
+  if (/(^|_)(working|overtime)_?minutes$|^(working|overtime)Minutes$/i.test(key)) return formatDurationMinutes(value);
   if (typeof value === 'number' && /(amount|value|paid|billed|outstanding|overdue|revenue|fee|spend|cost|totalpo|invoiced)/i.test(key)) {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(value);
   }

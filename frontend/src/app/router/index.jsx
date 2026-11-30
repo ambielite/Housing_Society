@@ -20,6 +20,7 @@ const VendorListPage = lazy(() => import('../../features/vendors/pages/VendorLis
 const VendorDetailPage = lazy(() => import('../../features/vendors/pages/VendorDetailPage'));
 const VendorFormPage = lazy(() => import('../../features/vendors/pages/VendorFormPage'));
 const PurchaseRequestListPage = lazy(() => import('../../features/procurement/pages/PurchaseRequestListPage'));
+const BulkPurchasingPage = lazy(() => import('../../features/procurement/pages/BulkPurchasingPage'));
 const PurchaseRequestFormPage = lazy(() => import('../../features/procurement/pages/PurchaseRequestFormPage'));
 const PurchaseRequestDetailPage = lazy(() => import('../../features/procurement/pages/PurchaseRequestDetailPage'));
 const RfqDetailPage = lazy(() => import('../../features/procurement/pages/RfqDetailPage'));
@@ -271,6 +272,7 @@ export default function AppRoutes() {
               <Route path="/procurement" element={<Navigate to="/procurement/requests" replace />} />
               <Route path="/procurement/requests" element={<PurchaseRequestListPage />} />
               <Route path="/procurement/requests/:requestId" element={<PurchaseRequestDetailPage />} />
+              <Route path="/procurement/bulk-purchasing" element={<BulkPurchasingPage />} />
             </Route>
             <Route element={<ProtectedRoute permission="PURCHASE_REQUEST_CREATE" />}>
               <Route path="/procurement/requests/new" element={<PurchaseRequestFormPage />} />

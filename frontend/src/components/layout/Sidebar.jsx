@@ -5,7 +5,7 @@ import {
   ChartNoAxesCombined, CheckCircle, ChevronDown, ClipboardCheck, ClipboardList, Coins,
   FileCheck2, FileText, FolderArchive, Gauge, Home, KeyRound, Layers3,
   LayoutDashboard, Landmark, LifeBuoy, LogOut, Megaphone, MessageSquare, Network,
-  Package, ParkingSquare, PhoneCall, Settings, Settings2, Shield, ShieldCheck, Siren, Tag, Truck,
+  Package, ParkingSquare, PhoneCall, Settings, Settings2, Shield, ShieldCheck, ShoppingCart, Siren, Tag, Truck,
   Users, UsersRound, Wallet,
 } from 'lucide-react';
 import useAuth from '../../app/providers/useAuth';
@@ -106,6 +106,7 @@ const NAV_ITEMS = [
     children: [
       { label: 'Purchase Requests', to: '/procurement/requests', permission: 'PURCHASE_REQUEST_READ', icon: ClipboardList },
       { label: 'Purchase Orders', to: '/purchase-orders', permission: 'PURCHASE_ORDER_READ', icon: FileText },
+      { label: 'Bulk Purchasing', to: '/procurement/bulk-purchasing', permission: 'PURCHASE_REQUEST_READ', icon: ShoppingCart },
       { label: 'Approvals', to: '/approvals', permission: 'APPROVAL_READ', icon: CheckCircle },
     ],
   },

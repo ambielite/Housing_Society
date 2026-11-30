@@ -8,6 +8,7 @@ const advertisementsService = require('../advertisements/advertisements.service'
 const eventRsvpService = require('../community/event/eventRsvp.service');
 const eventRepository = require('../community/event/event.repository');
 const { resolveResident } = require('../resident-context/residentUnitContext.service');
+const bulkPurchasingService = require('../bulk-purchasing/bulk-purchasing.service');
 
 const listSocietyStaff = async (user) => {
   if (!user?.societyId) return [];
@@ -255,6 +256,7 @@ const getDashboard = async (user) => {
   const kidsActivities = await kidsActivitiesService.listResident(user);
   const communityEvents = resident ? await listResidentCommunityEvents(user) : [];
   const advertisements = await advertisementsService.listForResident(user);
+  const bulkPurchases = await bulkPurchasingService.listForResident(user);
 
   return {
     account: { photoUrl: accountResult.rows[0]?.photo_url || null },
@@ -288,6 +290,7 @@ const getDashboard = async (user) => {
     kidsActivities,
     communityEvents,
     advertisements,
+    bulkPurchases,
   };
 };
 
