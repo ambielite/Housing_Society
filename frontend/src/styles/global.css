@@ -2493,6 +2493,29 @@ button.tab.active { border-bottom-color: var(--action); }
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+.reports-center-page .rc-description-cell {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  white-space: pre-wrap;
+}
+.reports-center-page .rc-description-cell.is-expanded {
+  display: block;
+  overflow: visible;
+}
+.reports-center-page .rc-description-toggle {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--action);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
 .reports-center-page .rc-status-badge {
   display: inline-flex;
   align-items: center;

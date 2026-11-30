@@ -27,6 +27,22 @@ const listSocietyStaff = async (user) => {
   }));
 };
 
+const getResidentProfile = async (user) => {
+  if (!user?.societyId) return null;
+  const resident = await resolveResident(user);
+  if (!resident) return null;
+  return {
+    name: resident.display_name,
+    photoUrl: resident.profile_photo,
+    email: resident.email,
+    phone: resident.mobile,
+    alternatePhone: resident.alternate_mobile,
+    dateOfBirth: resident.date_of_birth,
+    role: resident.role,
+    status: resident.status,
+  };
+};
+
 const listResidentNotifications = async (user) => {
   if (!user.societyId) return [];
   await noticesService.processSchedule();
@@ -275,4 +291,4 @@ const getDashboard = async (user) => {
   };
 };
 
-module.exports = { getDashboard, listResidentNotifications, markResidentNotificationRead, listSocietyStaff, registerResidentForCommunityEvent };
+module.exports = { getDashboard, getResidentProfile, listResidentNotifications, markResidentNotificationRead, listSocietyStaff, registerResidentForCommunityEvent };

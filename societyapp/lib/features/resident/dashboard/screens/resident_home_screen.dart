@@ -70,6 +70,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
   Duration _residentEventsRetryDelay = const Duration(seconds: 2);
   bool _hadResidentEventsConnection = false;
   bool _refreshingDashboard = false;
+  bool _refreshingResidentProfile = false;
   bool _dashboardRefreshQueued = false;
   bool _refreshingComplaints = false;
   bool _refreshingVisitorRequests = false;
@@ -199,9 +200,11 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
               if (!line.startsWith('data:')) return;
               try {
                 final event = jsonDecode(line.substring(5).trim());
-                if (event is Map &&
-                    (event['type'] == 'resident-updated' ||
-                        event['type'] == 'notice-published' ||
+                if (event is Map && event['type'] == 'resident-updated') {
+                  unawaited(_refreshResidentProfile().catchError((_) {}));
+                  unawaited(_refreshNotifications());
+                } else if (event is Map &&
+                    (event['type'] == 'notice-published' ||
                         event['type'] == 'kids-activity-published' ||
                         event['type'] == 'community-event-updated' ||
                         event['type'] == 'advertisement-updated')) {
@@ -270,6 +273,33 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
         _dashboardRefreshQueued = false;
         unawaited(_refreshDashboard().catchError((_) {}));
       }
+    }
+  }
+
+  Future<void> _refreshResidentProfile() async {
+    if (_refreshingResidentProfile) return;
+    _refreshingResidentProfile = true;
+    try {
+      final profile = await ResidentDashboardApi.loadResidentProfile(
+        widget.user.accessToken,
+      );
+      if (!mounted || profile == null) return;
+      final current = _dashboardData ?? await _dashboardFuture;
+      if (!mounted) return;
+      final refreshed = current.copyWith(
+        residentName: profile.name,
+        residentPhotoUrl: profile.photoUrl,
+        residentProfile: profile,
+      );
+      setState(() {
+        _dashboardData = refreshed;
+        _dashboardFuture = Future.value(refreshed);
+        if (profile.name?.trim().isNotEmpty == true) {
+          _updatedResidentName = profile.name!.trim();
+        }
+      });
+    } finally {
+      _refreshingResidentProfile = false;
     }
   }
 
@@ -535,8 +565,9 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
               icon: const Icon(Icons.close_rounded, size: 15),
               label: const Text('Close Ad'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.ink,
-                side: const BorderSide(color: Color(0xFFD8E0ED)),
+                foregroundColor: const Color(0xFFB42318),
+                backgroundColor: const Color(0xFFFFF1F0),
+                side: const BorderSide(color: Color(0xFFFDA29B)),
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -579,99 +610,133 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
     required VoidCallback onClose,
   }) => SafeArea(
       child: Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 18),
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         elevation: 24,
         shadowColor: AppColors.ink.withValues(alpha: .24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: 440,
+            maxWidth: 540,
             maxHeight: MediaQuery.sizeOf(context).height * .82,
           ),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
-              child: Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0EEFF),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: const Text(
-                    'ADVERTISEMENT',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .55, color: AppColors.indigo),
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'Close advertisement popup',
-                  onPressed: onClose,
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFF2F4F8),
-                    foregroundColor: AppColors.ink,
-                  ),
-                  icon: const Icon(Icons.close_rounded, size: 21),
-                ),
-              ]),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFFFFFF), Color(0xFFF4F6FF), Color(0xFFF1FAFF)],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white.withValues(alpha: .9), width: 1.5),
             ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: AspectRatio(
-                      aspectRatio: 1.72,
-                      child: Image.network(
-                        advertisement.imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Container(
-                          color: const Color(0xFFF1F4FA),
-                          alignment: Alignment.center,
-                          child: const Icon(Icons.image_not_supported_outlined, color: AppColors.muted, size: 38),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: IconButton(
+                      tooltip: 'Close advertisement popup',
+                      onPressed: onClose,
+                      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 19,
+                        color: Color(0xFF101828),
+                        shadows: [Shadow(color: Colors.white, blurRadius: 4)],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFE7E9FF), Color(0xFFDFF5FF)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: (MediaQuery.sizeOf(context).width * .72)
+                            .clamp(260.0, 340.0),
+                        child: Image.network(
+                          advertisement.imageUrl,
+                          fit: BoxFit.fill,
+                          errorBuilder: (_, _, _) => Container(
+                            color: const Color(0xFFF1F4FA),
+                            alignment: Alignment.center,
+                            child: const Icon(Icons.image_not_supported_outlined, color: AppColors.muted, size: 38),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Padding(
+                ]),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(17, 0, 17, 18),
+                  child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 3),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(advertisement.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink)),
-                      if (advertisement.description.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(advertisement.description, style: const TextStyle(fontSize: 14, height: 1.45, color: Color(0xFF526078))),
-                      ],
-                      if (advertisement.websiteEnabled &&
-                          advertisement.websiteUrl?.isNotEmpty == true) ...[
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: () => _openAdvertisementWebsite(advertisement),
-                            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                            label: const Text('View More'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.indigo,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                        Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(colors: [Color(0xFF6257E8), Color(0xFF20B9C8)]),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(advertisement.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFF172B4D))),
+                        if (advertisement.description.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(advertisement.description, style: const TextStyle(fontSize: 14, height: 1.5, color: Color(0xFF536781))),
+                        ],
+                        if (advertisement.websiteEnabled &&
+                            advertisement.websiteUrl?.isNotEmpty == true) ...[
+                          const SizedBox(height: 16),
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF6257E8), Color(0xFF3987E8), Color(0xFF1BB9C2)],
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: const [BoxShadow(color: Color(0x332C65C8), blurRadius: 14, offset: Offset(0, 6))],
+                            ),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: () => _openAdvertisementWebsite(advertisement),
+                                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                                label: const Text('View More'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.transparent,
+                                  foregroundColor: Colors.white,
+                                  shadowColor: Colors.transparent,
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
                     ]),
                   ),
-                ]),
+                ),
               ),
-            ),
-          ]),
+            ]),
+          ),
         ),
       ),
   );
@@ -1309,6 +1374,11 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
       _activeSection = section;
       _selectedTab = tab;
     });
+    // Fetch only the profile resource on entry; the dashboard's other data
+    // does not need to be reloaded to show updated resident details.
+    if (section == _ResidentSection.profile) {
+      unawaited(_refreshResidentProfile().catchError((_) {}));
+    }
   }
 
   void _handleBack() {
@@ -1375,11 +1445,6 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
                   }
                   final dashboard = snapshot.data!;
                   final visibleNotices = _visibleNotices(dashboard);
-                  final profileUpdateNotifications = _notifications
-                      .where(
-                        (item) => item.referenceType == 'RESIDENT_PROFILE',
-                      )
-                      .toList();
                   if (_selectedTab == 4) {
                     return ResidentProfileScreen(
                       user: _updatedUser ?? widget.user,
@@ -1420,35 +1485,6 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
                                     children: [
                                       const SizedBox(height: 8),
                                       _greeting(),
-                                      if (profileUpdateNotifications
-                                          .isNotEmpty) ...[
-                                        const SizedBox(height: 18),
-                                        _sectionTitle(
-                                          'Profile updates',
-                                          trailing:
-                                              '${profileUpdateNotifications.length} new',
-                                        ),
-                                        const SizedBox(height: 12),
-                                        ...profileUpdateNotifications
-                                            .take(2)
-                                            .map(
-                                              (notification) => Padding(
-                                                padding: const EdgeInsets.only(
-                                                  bottom: 10,
-                                                ),
-                                                child: _notificationTile(
-                                                  notification,
-                                                  onTap: () {
-                                                    unawaited(
-                                                      _markNotificationRead(
-                                                        notification,
-                                                      ),
-                                                    );
-                                                  },
-                                                ),
-                                              ),
-                                            ),
-                                      ],
                                       const SizedBox(height: 17),
                                       _emergencyContactsCard(dashboard),
                                       if (_visitorRequests.isNotEmpty) ...[

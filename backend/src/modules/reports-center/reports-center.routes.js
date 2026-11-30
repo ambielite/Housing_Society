@@ -53,6 +53,10 @@ router.get(
 router.get('/procurement/purchase-orders', authorize('REPORT_PROCUREMENT_READ'), q, controller.getPurchaseOrderReport);
 router.get('/procurement/vendor-bills', authorize('REPORT_PROCUREMENT_READ'), q, controller.getVendorBillReport);
 
+// Community and resident advertising
+router.get('/community/kids-activities', authorize('COMMUNITY_EVENT_READ'), q, controller.getKidsActivitiesReport);
+router.get('/advertisements', authorize('ADVERTISEMENT_READ'), q, controller.getAdvertisementsReport);
+
 // Amenities
 router.get('/amenities/utilization', authorize('REPORT_AMENITY_READ'), q, controller.getAmenityUtilization);
 router.get('/amenities/bookings', authorize('REPORT_AMENITY_READ'), q, controller.getAmenityBookings);

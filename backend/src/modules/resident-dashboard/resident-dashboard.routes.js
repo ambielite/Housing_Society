@@ -5,6 +5,7 @@ const controller = require('./resident-dashboard.controller');
 const router = express.Router();
 
 router.get('/events', authenticate, controller.streamEvents);
+router.get('/profile', authenticate, controller.getResidentProfile);
 router.get('/staff-directory', authenticate, controller.listSocietyStaff);
 router.get('/notifications', authenticate, controller.listNotifications);
 router.patch('/notifications/:id/read', authenticate, controller.markNotificationRead);

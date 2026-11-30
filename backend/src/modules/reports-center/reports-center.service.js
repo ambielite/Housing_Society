@@ -366,6 +366,48 @@ const getAmenityBookings = async (p) => {
 };
 
 // ============================================================================
+// COMMUNITY
+// ============================================================================
+
+const getKidsActivitiesReport = async (p) => {
+  const [summary, rows, registrations] = await Promise.all([
+    repo.kidsActivitySummary(p.societyId, p.fromDate, p.toDate),
+    wantRows(p) ? repo.kidsActivityRows(p.societyId, p.fromDate, p.toDate, p.limit) : [],
+    wantRows(p) ? repo.kidsActivityRegistrationRows(p.societyId, p.fromDate, p.toDate, p.limit) : [],
+  ]);
+  return {
+    period: period(p),
+    reportSummary: {
+      totalActivities: Number(summary?.total_activities || 0),
+      registeredFamilies: Number(summary?.total_families || 0),
+      participatingChildren: Number(summary?.total_children || 0),
+    },
+    activityRows: rows,
+    registrations,
+  };
+};
+
+const getAdvertisementsReport = async (p) => {
+  const [summary, rows] = await Promise.all([
+    repo.advertisementSummary(p.societyId, p.fromDate, p.toDate),
+    wantRows(p) ? repo.advertisementRows(p.societyId, p.fromDate, p.toDate, p.limit) : [],
+  ]);
+  return {
+    period: period(p),
+    reportSummary: {
+      totalAdvertisements: Number(summary?.total_advertisements || 0),
+      activeAdvertisements: Number(summary?.active_advertisements || 0),
+      scheduledAdvertisements: Number(summary?.scheduled_advertisements || 0),
+      expiredAdvertisements: Number(summary?.expired_advertisements || 0),
+      inactiveAdvertisements: Number(summary?.inactive_advertisements || 0),
+      totalViews: Number(summary?.total_views || 0),
+      residentsReached: Number(summary?.residents_reached || 0),
+    },
+    rows,
+  };
+};
+
+// ============================================================================
 // UTILITIES
 // ============================================================================
 
@@ -404,5 +446,6 @@ module.exports = {
   getVendorOutstanding, getVendorContracts, getVendorSpend, getVendorSlaPerformance,
   getProcurementSummary, getQuotationComparison, listProcurementRfqs, getPurchaseOrderReport, getVendorBillReport,
   getAmenityUtilization, getAmenityBookings,
+  getKidsActivitiesReport, getAdvertisementsReport,
   getUtilitySummary,
 };

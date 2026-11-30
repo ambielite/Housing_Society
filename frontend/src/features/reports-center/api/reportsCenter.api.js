@@ -38,6 +38,9 @@ export const getVendorBillReport = (params = {}) => data(get('/procurement/vendo
 // Amenities
 export const getAmenityUtilization = (params = {}) => data(get('/amenities/utilization', params));
 export const getAmenityBookings = (params = {}) => data(get('/amenities/bookings', params));
+// Community
+export const getKidsActivitiesReport = (params = {}) => data(get('/community/kids-activities', params));
+export const getAdvertisementsReport = (params = {}) => data(get('/advertisements', params));
 // Utilities
 export const getUtilitySummary = (params = {}) => data(get('/utilities/summary', params));
 

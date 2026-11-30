@@ -488,7 +488,7 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
           ('Alternate phone', _value(resident?.alternatePhone)),
           (
             'Date of birth',
-            _date(DateTime.tryParse(resident?.dateOfBirth ?? '')),
+            _dateOnly(resident?.dateOfBirth),
           ),
           ('Resident type', _label(resident?.role)),
         ]);
@@ -624,6 +624,12 @@ class _ResidentProfileScreenState extends State<ResidentProfileScreen> {
   String _date(DateTime? value) => value == null
       ? 'Not available'
       : '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+
+  String _dateOnly(String? rawValue) {
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(rawValue?.trim() ?? '');
+    if (match == null) return 'Not available';
+    return '${match.group(3)}/${match.group(2)}/${match.group(1)}';
+  }
 
   String _dateTime(DateTime? value) {
     if (value == null) return 'No previous sign-in';

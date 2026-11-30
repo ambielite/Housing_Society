@@ -25,6 +25,11 @@ const getDashboard = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, dashboard, 'Resident dashboard loaded');
 });
 
+const getResidentProfile = asyncHandler(async (req, res) => {
+  const profile = await service.getResidentProfile(req.user);
+  return ApiResponse.success(res, profile, 'Resident profile loaded');
+});
+
 const listSocietyStaff = asyncHandler(async (req, res) => {
   const staff = await service.listSocietyStaff(req.user);
   return ApiResponse.success(res, staff, 'Staff directory loaded');
@@ -52,4 +57,4 @@ const registerCommunityEvent = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, rsvp, 'Event registration successful', 201);
 });
 
-module.exports = { getDashboard, listSocietyStaff, listNotifications, markNotificationRead, streamEvents, registerCommunityEvent };
+module.exports = { getDashboard, getResidentProfile, listSocietyStaff, listNotifications, markNotificationRead, streamEvents, registerCommunityEvent };

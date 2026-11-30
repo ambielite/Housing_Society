@@ -631,6 +631,118 @@ const amenityBookingRows = (s, f, t, limit) =>
   );
 
 // ============================================================================
+// COMMUNITY: kids activities and resident advertisements
+// ============================================================================
+
+const kidsActivitySummary = (s, f, t) =>
+  one(
+    `SELECT COUNT(DISTINCT activity.id)::int AS total_activities,
+            COUNT(DISTINCT registration.id)::int AS total_families,
+            COUNT(child.id)::int AS total_children
+       FROM kids_activities activity
+       LEFT JOIN kids_activity_registrations registration
+         ON registration.activity_id = activity.id AND registration.society_id = activity.society_id
+       LEFT JOIN kids_activity_children child ON child.registration_id = registration.id
+      WHERE activity.society_id = $1 AND ${D('activity.activity_date')}`,
+    rng(s, f, t)
+  );
+
+const kidsActivityRows = (s, f, t, limit) =>
+  many(
+    `SELECT activity.id AS activity_id,
+            activity.name AS activity,
+            activity.description AS activity_details,
+            to_char(activity.activity_date, 'YYYY-MM-DD') AS activity_date,
+            activity.activity_day,
+            to_char(activity.activity_time, 'HH12:MI AM') AS starts_at,
+            to_char(COALESCE(activity.activity_end_time, activity.activity_time), 'HH12:MI AM') AS ends_at,
+            activity.minimum_age, activity.maximum_age, activity.winner_prize,
+            activity.registration_required, activity.registration_deadline,
+            activity.status,
+            COUNT(DISTINCT registration.id)::int AS families_registered,
+            COUNT(child.id)::int AS participating_children
+       FROM kids_activities activity
+       LEFT JOIN kids_activity_registrations registration
+         ON registration.activity_id = activity.id AND registration.society_id = activity.society_id
+       LEFT JOIN kids_activity_children child ON child.registration_id = registration.id
+      WHERE activity.society_id = $1 AND ${D('activity.activity_date')}
+      GROUP BY activity.id
+      ORDER BY activity.activity_date DESC, activity.activity_time DESC, activity.created_at DESC
+      LIMIT $4::int`,
+    [...rng(s, f, t), limit]
+  );
+
+const kidsActivityRegistrationRows = (s, f, t, limit) =>
+  many(
+    `SELECT activity.id AS activity_id,
+            activity.name AS activity,
+            to_char(activity.activity_date, 'YYYY-MM-DD') AS activity_date,
+            COALESCE(NULLIF(resident.display_name, ''), concat_ws(' ', resident.first_name, resident.middle_name, resident.last_name)) AS resident_name,
+            tower.name AS tower,
+            unit.unit_number,
+            child.name AS child_name,
+            child.age AS child_age,
+            registration.created_at AS registered_at
+       FROM kids_activity_registrations registration
+       JOIN kids_activities activity ON activity.id = registration.activity_id AND activity.society_id = registration.society_id
+       JOIN residents resident ON resident.id = registration.resident_id
+       JOIN units unit ON unit.id = registration.unit_id
+       JOIN floors floor ON floor.id = unit.floor_id
+       JOIN towers tower ON tower.id = floor.tower_id
+       JOIN kids_activity_children child ON child.registration_id = registration.id
+      WHERE registration.society_id = $1 AND ${D('activity.activity_date')}
+      ORDER BY activity.activity_date DESC, tower.name, unit.unit_number, resident_name, child.name
+      LIMIT $4::int`,
+    [...rng(s, f, t), limit]
+  );
+
+const advertisementSummary = (s, f, t) =>
+  one(
+    `SELECT COUNT(DISTINCT ad.id)::int AS total_advertisements,
+            COUNT(DISTINCT ad.id) FILTER (WHERE ad.is_active AND ad.starts_on <= timezone('Asia/Kolkata', now())::date AND ad.ends_on >= timezone('Asia/Kolkata', now())::date)::int AS active_advertisements,
+            COUNT(DISTINCT ad.id) FILTER (WHERE ad.is_active AND ad.starts_on > timezone('Asia/Kolkata', now())::date)::int AS scheduled_advertisements,
+            COUNT(DISTINCT ad.id) FILTER (WHERE ad.is_active AND ad.ends_on < timezone('Asia/Kolkata', now())::date)::int AS expired_advertisements,
+            COUNT(DISTINCT ad.id) FILTER (WHERE NOT ad.is_active)::int AS inactive_advertisements,
+            COALESCE(SUM(state.impression_count), 0)::int AS total_views,
+            COUNT(DISTINCT state.user_id) FILTER (WHERE state.impression_count > 0)::int AS residents_reached
+       FROM advertisements ad
+       LEFT JOIN advertisement_resident_state state
+         ON state.advertisement_id = ad.id AND state.society_id = ad.society_id
+      WHERE ad.society_id = $1
+        AND ($2::date IS NULL OR ad.ends_on >= $2::date)
+        AND ($3::date IS NULL OR ad.starts_on <= $3::date)`,
+    rng(s, f, t)
+  );
+
+const advertisementRows = (s, f, t, limit) =>
+  many(
+    `SELECT ad.id AS advertisement_id,
+            ad.title AS advertisement,
+            ad.description AS advertisement_details,
+            to_char(ad.starts_on, 'YYYY-MM-DD') AS starts_on,
+            to_char(ad.ends_on, 'YYYY-MM-DD') AS ends_on,
+            ad.website_enabled,
+            ad.website_url,
+            CASE WHEN NOT ad.is_active THEN 'INACTIVE'
+                 WHEN ad.ends_on < timezone('Asia/Kolkata', now())::date THEN 'EXPIRED'
+                 WHEN ad.starts_on > timezone('Asia/Kolkata', now())::date THEN 'SCHEDULED'
+                 ELSE 'ACTIVE' END AS display_status,
+            COALESCE(SUM(state.impression_count), 0)::int AS total_views,
+            COUNT(DISTINCT state.user_id) FILTER (WHERE state.impression_count > 0)::int AS residents_reached,
+            COUNT(DISTINCT state.user_id) FILTER (WHERE state.dismissed_at IS NOT NULL)::int AS residents_dismissed
+       FROM advertisements ad
+       LEFT JOIN advertisement_resident_state state
+         ON state.advertisement_id = ad.id AND state.society_id = ad.society_id
+      WHERE ad.society_id = $1
+        AND ($2::date IS NULL OR ad.ends_on >= $2::date)
+        AND ($3::date IS NULL OR ad.starts_on <= $3::date)
+      GROUP BY ad.id
+      ORDER BY ad.created_at DESC
+      LIMIT $4::int`,
+    [...rng(s, f, t), limit]
+  );
+
+// ============================================================================
 // UTILITIES
 // ============================================================================
 
@@ -709,5 +821,7 @@ module.exports = {
   prByStatus, rfqByStatus, quotationByStatus, poByStatus, vendorInvoiceByStatus, goodsReceiptByStatus,
   poRows, vendorBillRows, findRfqForSociety, rfqsForSociety, rfqQuotations, rfqScores,
   amenityUtilization, amenityWeekday, amenityBookingRows,
+  kidsActivitySummary, kidsActivityRows, kidsActivityRegistrationRows,
+  advertisementSummary, advertisementRows,
   metersByTypeStatus, meterDetails, utilityBills, readingsByStatus, meterReadingDetails, utilityBillRows,
 };

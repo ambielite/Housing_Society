@@ -45,6 +45,8 @@ const exportTasks = {
   },
   'amenity-utilization': { permission: 'REPORT_AMENITY_READ', run: service.getAmenityUtilization },
   'amenity-bookings': { permission: 'REPORT_AMENITY_READ', run: service.getAmenityBookings },
+  'kids-activities': { permission: 'COMMUNITY_EVENT_READ', run: service.getKidsActivitiesReport },
+  advertisements: { permission: 'ADVERTISEMENT_READ', run: service.getAdvertisementsReport },
   'utility-meters': {
     permission: 'REPORT_UTILITY_READ',
     run: async (params) => {
@@ -182,6 +184,23 @@ const pdfIsId = (key) => /(^|_)(id|uuid|guid|fk|foreign_key)(_|$)/i.test(
   String(key).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
 );
 const pdfIsUuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim());
+const pdfSafeText = (value) => String(value)
+  // Remove emoji and common UTF-8-as-Latin-1 mojibake before applying the
+  // built-in PDF font's character limit, keeping marketing copy readable.
+  .replace(/\u00F0\u0178[^\s]*/g, '')
+  .replace(/\u00D8=[^\s]*/g, '')
+  .replace(/ðŸ[\u0080-\u024F]*/g, '')
+  .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27FF}\uFE0F\u200D]/gu, '')
+  .replace(/\u20B9/g, 'INR ')
+  .replace(/[\u2013\u2014]/g, '-')
+  .replace(/[\u2018\u2019]/g, "'")
+  .replace(/[\u201C\u201D]/g, '"')
+  .replace(/\u2026/g, '...')
+  .replace(/[\t\r]/g, ' ')
+  // PDFKit's built-in Helvetica font uses WinAnsi and cannot encode other
+  // scripts or emoji. Replace unsupported glyphs so they cannot abort a PDF
+  // stream halfway through and leave residents with a corrupt download.
+  .replace(/[^\x20-\x7E\u00A0-\u00FF\n]/g, '?');
 const pdfCell = (value) => {
   if (value === null || value === undefined || pdfIsUuid(value)) return '-';
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
@@ -189,7 +208,7 @@ const pdfCell = (value) => {
   if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/.test(text) && /_|^[A-Z]{3,}$/.test(text)) {
     text = text.toLowerCase().replace(/(^|_)([a-z])/g, (_match, prefix, letter) => `${prefix ? ' ' : ''}${letter.toUpperCase()}`);
   }
-  return text.replace(/\u20B9/g, 'INR ').replace(/[\u2014\u2013]/g, '-');
+  return pdfSafeText(text);
 };
 
 const societyBranding = async (societyId) => {
@@ -217,7 +236,7 @@ const compactPdfData = (data, maxRecords = 5000) => {
         value.forEach((child, index) => walk(child, `${prefix} ${index + 1}`.trim()));
       } else if (value && typeof value === 'object' && !(value instanceof Date)) {
         Object.entries(value).forEach(([key, child]) => {
-          if (!pdfIsId(key) && !/^(description|message|body|internal_notes)$/i.test(key)) {
+          if (!pdfIsId(key) && !/^(message|body|internal_notes)$/i.test(key)) {
             walk(child, prefix ? `${prefix} / ${key}` : key);
           }
         });
@@ -308,6 +327,8 @@ const reportDescriptions = {
   'vendor-bills': 'Vendor invoices, related purchase orders, due dates and payment status.',
   'amenity-utilization': 'Amenity capacity and booking usage during the selected period.',
   'amenity-bookings': 'Amenity reservations, including the flat, date, time and booking status.',
+  'kids-activities': 'Kids activities scheduled by the society and their family and child registrations.',
+  advertisements: 'Advertisements scheduled for residents, with their active dates, status and view totals.',
   'utility-bills': 'Utility meter readings, consumption and bills during the selected period.',
 };
 
@@ -343,9 +364,9 @@ const sendCompactPdf = (res, name, data, period, society) => {
     } else {
       const initials = society.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'HS';
       doc.roundedRect(38, 20, 48, 48, 10).fill('#e8eaff');
-      doc.fillColor('#5145cd').font('Helvetica-Bold').fontSize(15).text(initials, 38, 36, { width: 48, align: 'center' });
+      doc.fillColor('#5145cd').font('Helvetica-Bold').fontSize(15).text(pdfSafeText(initials), 38, 36, { width: 48, align: 'center' });
     }
-    doc.fillColor('#17243a').font('Helvetica-Bold').fontSize(16).text(society.name, 100, 21, { width: width - 136, ellipsis: true });
+    doc.fillColor('#17243a').font('Helvetica-Bold').fontSize(16).text(pdfSafeText(society.name), 100, 21, { width: width - 136, ellipsis: true });
     doc.fillColor('#596b85').font('Helvetica').fontSize(8).text('SOCIETY REPORT', 100, 44);
     doc.fillColor('#17243a').font('Helvetica-Bold').fontSize(12).text(reportTitle, 100, 59, { width: width - 136, ellipsis: true });
     const from = period?.fromDate || period?.from_date;
@@ -409,7 +430,8 @@ const sendCompactPdf = (res, name, data, period, society) => {
   // Render details as a familiar table. Four data columns per table keep
   // headings and values readable even when a report has many fields.
   const drawRecordTable = (records) => {
-    const labels = [...new Set(records.flatMap((fields) => fields.map((field) => field.label)))];
+    const isLongTextField = (field) => /\b(description|details)\b/i.test(field.label);
+    const labels = [...new Set(records.flatMap((fields) => fields.filter((field) => !isLongTextField(field)).map((field) => field.label)))];
     const usableWidth = doc.page.width - 72;
     const recordWidth = 54;
     const dataWidth = (usableWidth - recordWidth) / 4;
@@ -457,6 +479,23 @@ const sendCompactPdf = (res, name, data, period, society) => {
       });
       doc.y += 12;
     }
+    // Long descriptions are easier to read as full-width paragraphs than as
+    // narrow cells in the four-column detail grid.
+    records.forEach((fields, recordIndex) => {
+      fields.filter(isLongTextField).forEach((field) => {
+        const text = pdfSafeText(field.value);
+        const textWidth = usableWidth - 18;
+        doc.font('Helvetica').fontSize(8.5);
+        const textHeight = doc.heightOfString(text, { width: textWidth, lineGap: 2 });
+        ensureSpace(textHeight + 34);
+        doc.fillColor('#344563').font('Helvetica-Bold').fontSize(8)
+          .text(`${field.label} - Record ${recordIndex + 1}`, 42, doc.y, { width: textWidth, ellipsis: true });
+        doc.moveDown(0.35);
+        doc.fillColor('#17243a').font('Helvetica').fontSize(8.5)
+          .text(text, 42, doc.y, { width: textWidth, lineGap: 2 });
+        doc.moveDown(0.8);
+      });
+    });
   };
 
   sections.forEach((section) => {
@@ -537,7 +576,7 @@ const sendXlsx = async (res, name, data) => {
 };
 
 const exportReportData = asyncHandler(async (req, res) => {
-  const { reportKey, format, fromDate, toDate, rfqId, expiringInDays, limit } = req.body;
+  const { reportKey, format, fromDate, toDate, rfqId, expiringInDays, limit, recordId } = req.body;
   const societyId = resolveSocietyId(req);
   assertExportAllowed(req);
   const task = exportTasks[reportKey];
@@ -546,9 +585,34 @@ const exportReportData = asyncHandler(async (req, res) => {
     throw new ApiError(403, 'You do not have permission to export this report');
   }
 
-  const name = reportKey.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'report';
+  const name = recordId
+    ? `${reportKey === 'kids-activities' ? 'kids-activity' : 'advertisement'}-${recordId.slice(0, 8)}`
+    : reportKey.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'report';
   const params = { societyId, fromDate, toDate, rfqId, expiringInDays, includeRows: true, limit: 5000 };
-  const data = await task.run(params);
+  let data = await task.run(params);
+  if (recordId) {
+    if (reportKey === 'kids-activities') {
+      const activities = (data.activityRows || []).filter((row) => row.activity_id === recordId);
+      if (!activities.length) throw new ApiError(404, 'This activity was not found in the selected society or date range');
+      const registrations = (data.registrations || []).filter((row) => row.activity_id === recordId);
+      data = {
+        ...data,
+        reportSummary: undefined,
+        activityRows: activities,
+        registrations,
+      };
+    } else if (reportKey === 'advertisements') {
+      const rows = (data.rows || []).filter((row) => row.advertisement_id === recordId);
+      if (!rows.length) throw new ApiError(404, 'This advertisement was not found in the selected society or date range');
+      data = {
+        ...data,
+        reportSummary: undefined,
+        rows,
+      };
+    } else {
+      throw new ApiError(400, 'Individual record exports are available for Kids Activities and Advertisements only');
+    }
+  }
   const rows = exportRowsFromData(data);
   if (format === 'csv') return sendCsv(res, name, rows);
   if (format === 'pdf') return sendCompactPdf(res, name, data, data?.period || { fromDate, toDate }, await societyBranding(societyId));
@@ -611,6 +675,9 @@ module.exports = {
 
   getAmenityUtilization: handler(service.getAmenityUtilization, 'Amenity utilization loaded successfully', 'amenity-utilization'),
   getAmenityBookings: handler(service.getAmenityBookings, 'Amenity booking report loaded successfully', 'amenity-bookings'),
+
+  getKidsActivitiesReport: handler(service.getKidsActivitiesReport, 'Kids activities report loaded successfully', 'kids-activities'),
+  getAdvertisementsReport: handler(service.getAdvertisementsReport, 'Advertisement report loaded successfully', 'advertisements'),
 
   getUtilitySummary: handler(service.getUtilitySummary, 'Utility summary loaded successfully', 'utility-bills'),
 };
