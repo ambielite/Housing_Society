@@ -1,0 +1,10 @@
+import api from '../../../lib/axios';
+const unwrap = (response) => response.data.data;
+export const listPartners = (params = {}) => api.get('/insurance/admin/partners',{params}).then(unwrap);
+export const savePartner = (id,payload) => id ? api.patch(`/insurance/admin/partners/${id}`,payload).then(unwrap) : api.post('/insurance/admin/partners',payload).then(unwrap);
+export const listOffers = (params = {}) => api.get('/insurance/admin/offers',{params}).then(unwrap);
+export const createOffer = (payload) => api.post('/insurance/admin/offers',payload).then(unwrap);
+export const updateOfferStatus = (id,status) => api.patch(`/insurance/admin/offers/${id}/status`,{status}).then(unwrap);
+export const listReferrals = (params = {}) => api.get('/insurance/admin/referrals',{params}).then(unwrap);
+export const updateReferral = (id,payload) => api.patch(`/insurance/admin/referrals/${id}/status`,payload).then(unwrap);
+export const referralHistory = (id) => api.get(`/insurance/admin/referrals/${id}/history`).then(unwrap);

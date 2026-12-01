@@ -122,6 +122,10 @@ const Organization = require("../modules/multi-society/organization/organization
 const Cluster = require("../modules/multi-society/cluster/cluster.model");
 const MultiSocietyAccess = require("../modules/multi-society/multi-society/multiSociety.model");
 const Resident = require("../modules/residents/resident/resident.model");
+const InsurancePartner = require("../modules/insurance/insurancePartner.model");
+const InsuranceOffer = require("../modules/insurance/insuranceOffer.model");
+const InsuranceReferral = require("../modules/insurance/insuranceReferral.model");
+const InsuranceReferralHistory = require("../modules/insurance/insuranceReferralHistory.model");
 const OwnerUnit = require("../modules/residents/owner-unit/ownerUnit.model");
 const KycDocument = require("../modules/residents/kyc-document/kycDocument.model");
 
@@ -1327,6 +1331,17 @@ KycDocument.belongsTo(
     }
 );
 
+Society.hasMany(InsurancePartner, { foreignKey: 'societyId', as: 'insurancePartners' });
+InsurancePartner.belongsTo(Society, { foreignKey: 'societyId', as: 'society' });
+InsurancePartner.hasMany(InsuranceOffer, { foreignKey: 'partnerId', as: 'insuranceOffers' });
+InsuranceOffer.belongsTo(InsurancePartner, { foreignKey: 'partnerId', as: 'partner' });
+InsuranceOffer.hasMany(InsuranceReferral, { foreignKey: 'offerId', as: 'insuranceReferrals' });
+InsuranceReferral.belongsTo(InsuranceOffer, { foreignKey: 'offerId', as: 'offer' });
+InsuranceReferral.belongsTo(InsurancePartner, { foreignKey: 'partnerId', as: 'partner' });
+InsuranceReferral.belongsTo(Resident, { foreignKey: 'residentId', as: 'resident' });
+InsuranceReferral.hasMany(InsuranceReferralHistory, { foreignKey: 'referralId', as: 'statusHistory' });
+InsuranceReferralHistory.belongsTo(InsuranceReferral, { foreignKey: 'referralId', as: 'referral' });
+
 module.exports = {
     Society,
     Tower,
@@ -1426,6 +1441,10 @@ module.exports = {
     MultiSocietyAccess,
 
     Resident,
+    InsurancePartner,
+    InsuranceOffer,
+    InsuranceReferral,
+    InsuranceReferralHistory,
     OwnerUnit,
     KycDocument   
 

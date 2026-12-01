@@ -21,6 +21,7 @@ import '../data/resident_notifications_api.dart';
 import '../../visitors/data/resident_visitors_api.dart';
 import '../../visitors/screens/resident_visitors_screen.dart';
 import '../../../staff/screens/domestic_helpers_screen.dart';
+import '../../../insurance_offers/screens/insurance_offers_screen.dart';
 import '../data/resident_dashboard_api.dart';
 import '../../profile/screens/resident_profile_screen.dart';
 import '../../widgets/resident_back_button.dart';
@@ -39,6 +40,7 @@ enum _ResidentSection {
   amenities,
   visitors,
   complaints,
+  insuranceOffers,
   profile,
 }
 
@@ -1344,6 +1346,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
         _ResidentSection.payments => 1,
         _ResidentSection.visitors => 2,
         _ResidentSection.complaints => 3,
+        _ResidentSection.insuranceOffers => 0,
         _ResidentSection.profile => 4,
         _ => 0,
       };
@@ -1377,6 +1380,10 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
                   ResidentVisitorsScreen(user: widget.user, onBack: _handleBack),
                 _ResidentSection.complaints =>
                   ResidentComplaintsScreen(user: widget.user, onBack: _handleBack),
+                _ResidentSection.insuranceOffers => InsuranceOffersScreen(
+                  accessToken: widget.user.accessToken,
+                  onBack: _handleBack,
+                ),
                 _ResidentSection.amenities => ResidentAmenitiesScreen(
                   user: widget.user,
                   onBookingCreated: _addUpcomingBooking,
@@ -2751,10 +2758,13 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
     ],
   );
 
-  Widget _quickActions(BuildContext context) => Row(
+  Widget _quickActions(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Expanded(
+      SizedBox(
+        width: 66,
         child: _action(
           Icons.receipt_long_rounded,
           'Pay dues',
@@ -2763,8 +2773,9 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           onTap: () => setState(() => _selectedTab = 1),
         ),
       ),
-      const SizedBox(width: 10),
-      Expanded(
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 66,
         child: _action(
           Icons.person_add_alt_1_rounded,
           'Visitors',
@@ -2773,8 +2784,9 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           onTap: _openVisitors,
         ),
       ),
-      const SizedBox(width: 10),
-      Expanded(
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 66,
         child: _action(
           Icons.build_outlined,
           'Complaints',
@@ -2783,8 +2795,9 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           onTap: _openHelp,
         ),
       ),
-      const SizedBox(width: 10),
-      Expanded(
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 66,
         child: _action(
           Icons.calendar_month_rounded,
           'Amenities',
@@ -2793,8 +2806,9 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           onTap: _openAmenities,
         ),
       ),
-      const SizedBox(width: 10),
-      Expanded(
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 66,
         child: _action(
           Icons.cleaning_services_rounded,
           'Staff Directory',
@@ -2803,8 +2817,19 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           onTap: _openDomesticHelpers,
         ),
       ),
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 66,
+        child: _action(
+          Icons.shield_outlined,
+          'Insurance Offers',
+          const Color(0xFFE9F0FF),
+          const Color(0xFF3867B1),
+          onTap: _openInsuranceOffers,
+        ),
+      ),
     ],
-  );
+  ));
 
   Widget _action(
     IconData icon,
@@ -2852,6 +2877,10 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
 
   void _openAmenities() {
     _navigateTo(_ResidentSection.amenities, 0);
+  }
+
+  void _openInsuranceOffers() {
+    _navigateTo(_ResidentSection.insuranceOffers, 0);
   }
 
   void _openDomesticHelpers() {

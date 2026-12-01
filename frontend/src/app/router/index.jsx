@@ -43,6 +43,7 @@ const HelpdeskSetupPage = lazy(() => import('../../features/helpdesk/pages/Helpd
 const DocumentVaultPage = lazy(() => import('../../features/document-vault/pages/DocumentVaultPage'));
 const DocumentDetailPage = lazy(() => import('../../features/document-vault/pages/DocumentDetailPage'));
 const UtilityMeterManagementPage = lazy(() => import('../../features/utilities/pages/UtilityMeterManagementPage'));
+const InsuranceManagementPage = lazy(() => import('../../features/insurance/pages/InsuranceManagementPage'));
 // Nikhil's housing-management modules use the legacy /api namespace.
 const SocietyListPage = lazy(() => import('../../features/societies/pages/SocietyListPage'));
 const SettingsPage = lazy(() => import('../../features/settings/pages/SettingsPage'));
@@ -341,6 +342,10 @@ export default function AppRoutes() {
              {/* Utility & Meter Management */}
             <Route element={<ProtectedRoute permission={['UTILITY_TYPE_READ', 'METER_READ', 'METER_READING_READ', 'UTILITY_TARIFF_READ', 'UTILITY_BILL_READ']} />}>
               <Route path="/utilities" element={<UtilityMeterManagementPage />} />
+            </Route>
+
+            <Route element={<ProtectedRoute permission="INSURANCE_READ" />}>
+              <Route path="/insurance" element={<InsuranceManagementPage />} />
             </Route>
 
 

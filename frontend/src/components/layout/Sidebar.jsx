@@ -111,6 +111,7 @@ const NAV_ITEMS = [
     ],
   },
   { label: 'Manage Vendors', to: '/vendors', permission: 'VENDOR_READ', icon: Truck },
+  { label: 'Insurance Management', to: '/insurance', permission: 'INSURANCE_READ', icon: ShieldCheck },
   { label: 'Advertisement', to: '/advertisements', permission: 'ADVERTISEMENT_READ', icon: Megaphone },
   {
     label: 'Notifications', to: '/notifications', permission: ['NOTIFICATION_READ', 'NOTIFICATION_TEMPLATE_READ', 'BROADCAST_READ'], icon: CalendarDays,
