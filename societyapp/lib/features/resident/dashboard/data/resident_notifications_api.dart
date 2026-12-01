@@ -20,6 +20,7 @@ class ResidentAppNotification {
     required this.message,
     required this.type,
     required this.priority,
+    this.isRead = false,
     this.referenceType,
     this.createdAt,
     this.scheduledAt,
@@ -31,26 +32,41 @@ class ResidentAppNotification {
   final String message;
   final String type;
   final String priority;
+  final bool isRead;
   final String? referenceType;
   final DateTime? createdAt;
   final DateTime? scheduledAt;
   final DateTime? expiresAt;
+
+  ResidentAppNotification copyWith({bool? isRead}) => ResidentAppNotification(
+    id: id,
+    title: title,
+    message: message,
+    type: type,
+    priority: priority,
+    isRead: isRead ?? this.isRead,
+    referenceType: referenceType,
+    createdAt: createdAt,
+    scheduledAt: scheduledAt,
+    expiresAt: expiresAt,
+  );
 
   factory ResidentAppNotification.fromJson(Map<String, dynamic> json) {
     final data = json['data'] is Map<String, dynamic>
         ? json['data'] as Map<String, dynamic>
         : const <String, dynamic>{};
     return ResidentAppNotification(
-        id: '${json['id'] ?? ''}',
-        title: '${json['title'] ?? json['subject'] ?? 'Notification'}',
-        message: '${json['message'] ?? ''}',
-        type: '${json['notification_type'] ?? 'OPERATIONAL'}',
-        priority: '${json['priority'] ?? 'MEDIUM'}',
-        referenceType: json['reference_type']?.toString(),
-        createdAt: DateTime.tryParse('${json['created_at'] ?? ''}'),
-        scheduledAt: DateTime.tryParse('${data['scheduledAt'] ?? ''}'),
-        expiresAt: DateTime.tryParse('${data['expiresAt'] ?? ''}'),
-      );
+      id: '${json['id'] ?? ''}',
+      title: '${json['title'] ?? json['subject'] ?? 'Notification'}',
+      message: '${json['message'] ?? ''}',
+      type: '${json['notification_type'] ?? 'OPERATIONAL'}',
+      priority: '${json['priority'] ?? 'MEDIUM'}',
+      isRead: json['is_read'] == true,
+      referenceType: json['reference_type']?.toString(),
+      createdAt: DateTime.tryParse('${json['created_at'] ?? ''}'),
+      scheduledAt: DateTime.tryParse('${data['scheduledAt'] ?? ''}'),
+      expiresAt: DateTime.tryParse('${data['expiresAt'] ?? ''}'),
+    );
   }
 }
 
@@ -80,6 +96,37 @@ class ResidentNotificationsApi {
     );
   }
 
+  static Future<List<ResidentAppNotification>> listAll(
+    String accessToken,
+  ) async {
+    final data = await _request(
+      accessToken,
+      '/resident-dashboard/notifications?includeRead=true',
+    );
+    if (data is! List) return const [];
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(ResidentAppNotification.fromJson)
+        .where((notification) => notification.id.isNotEmpty)
+        .toList();
+  }
+
+  static Future<void> markAllRead(String accessToken) async {
+    await _request(
+      accessToken,
+      '/resident-dashboard/notifications/read-all',
+      method: 'PATCH',
+    );
+  }
+
+  static Future<void> clearAll(String accessToken) async {
+    await _request(
+      accessToken,
+      '/resident-dashboard/notifications',
+      method: 'DELETE',
+    );
+  }
+
   static Future<dynamic> _request(
     String accessToken,
     String path, {
@@ -88,11 +135,16 @@ class ResidentNotificationsApi {
     final client = http.Client();
     try {
       final uri = Uri.parse('$_apiBaseUrl$path');
-      final response =
-          await (method == 'GET'
-                  ? client.get(uri, headers: _headers(accessToken))
-                  : client.patch(uri, headers: _headers(accessToken)))
-              .timeout(const Duration(seconds: 15));
+      final headers = _headers(accessToken);
+      final request = switch (method) {
+        'GET' => client.get(uri, headers: headers),
+        'PATCH' => client.patch(uri, headers: headers),
+        'DELETE' => client.delete(uri, headers: headers),
+        _ => throw const ResidentNotificationsException(
+          'Unsupported notification action.',
+        ),
+      };
+      final response = await request.timeout(const Duration(seconds: 15));
       final body = response.body.isEmpty
           ? <String, dynamic>{}
           : jsonDecode(response.body) as Map<String, dynamic>;

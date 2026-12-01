@@ -26,14 +26,32 @@ const getDashboard = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, dashboard, 'Resident dashboard loaded');
 });
 
+const getResidentProfile = asyncHandler(async (req, res) => {
+  const profile = await service.getResidentProfile(req.user);
+  return ApiResponse.success(res, profile, 'Resident profile loaded');
+});
+
 const listSocietyStaff = asyncHandler(async (req, res) => {
   const staff = await service.listSocietyStaff(req.user);
   return ApiResponse.success(res, staff, 'Staff directory loaded');
 });
 
 const listNotifications = asyncHandler(async (req, res) => {
-  const notifications = await service.listResidentNotifications(req.user);
+  const notifications = await service.listResidentNotifications(
+    req.user,
+    req.query.includeRead === 'true',
+  );
   return ApiResponse.success(res, notifications, 'Resident notifications loaded');
+});
+
+const markAllNotificationsRead = asyncHandler(async (req, res) => {
+  const result = await service.markAllResidentNotificationsRead(req.user);
+  return ApiResponse.success(res, result, 'All notifications marked as read');
+});
+
+const clearNotifications = asyncHandler(async (req, res) => {
+  const result = await service.clearResidentNotifications(req.user);
+  return ApiResponse.success(res, result, 'Notifications cleared');
 });
 
 const markNotificationRead = asyncHandler(async (req, res) => {
@@ -58,4 +76,4 @@ const submitBulkPurchaseResponse = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, response, 'Your response has been saved');
 });
 
-module.exports = { getDashboard, listSocietyStaff, listNotifications, markNotificationRead, streamEvents, registerCommunityEvent, submitBulkPurchaseResponse };
+module.exports = { getDashboard, getResidentProfile, listSocietyStaff, listNotifications, markNotificationRead, markAllNotificationsRead, clearNotifications, streamEvents, registerCommunityEvent, submitBulkPurchaseResponse };

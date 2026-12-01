@@ -34,10 +34,12 @@ const reportDataExportSchema = Joi.object({
     'finance-dashboard', 'bank-balance', 'collection', 'arrears', 'income-expense',
     'society-operations', 'occupancy', 'residents', 'society-vehicles',
     'amenity-details', 'amenity-utilization', 'amenity-bookings',
+    'kids-activities', 'advertisements',
     'utility-meters', 'utility-readings', 'utility-summary',
     'legacy-visitors', 'gate-summary', 'staff-summary', 'patrol-summary',
     'approvals-dashboard', 'approval-details', 'approval-status', 'approval-sla', 'approval-payments'
   ).required(),
+  recordId: Joi.string().uuid(),
   format: Joi.string().valid('csv', 'pdf', 'xlsx').required(),
   fromDate: base.fromDate,
   toDate: base.toDate,

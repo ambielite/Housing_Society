@@ -58,15 +58,18 @@ class ResidentDashboardData {
 
   ResidentDashboardData copyWith({
     List<ResidentUpcomingBooking>? upcomingBookings,
+    String? residentName,
+    String? residentPhotoUrl,
+    ResidentProfileDetails? residentProfile,
   }) => ResidentDashboardData(
     societyName: societyName,
     societyLogoUrl: societyLogoUrl,
     societyAddress: societyAddress,
     societyEmail: societyEmail,
     societyPhone: societyPhone,
-    residentName: residentName,
-    residentPhotoUrl: residentPhotoUrl,
-    residentProfile: residentProfile,
+    residentName: residentName ?? this.residentName,
+    residentPhotoUrl: residentPhotoUrl ?? this.residentPhotoUrl,
+    residentProfile: residentProfile ?? this.residentProfile,
     currency: currency,
     unitNumber: unitNumber,
     towerName: towerName,
@@ -355,6 +358,8 @@ class ResidentBulkPurchasePoll {
 
 class ResidentProfileDetails {
   const ResidentProfileDetails({
+    this.name,
+    this.photoUrl,
     this.email,
     this.phone,
     this.alternatePhone,
@@ -366,6 +371,8 @@ class ResidentProfileDetails {
     this.status,
   });
 
+  final String? name;
+  final String? photoUrl;
   final String? email;
   final String? phone;
   final String? alternatePhone;
@@ -378,6 +385,8 @@ class ResidentProfileDetails {
 
   factory ResidentProfileDetails.fromJson(Map<String, dynamic> json) =>
       ResidentProfileDetails(
+        name: _string(json['name']),
+        photoUrl: _imageUrl(json['photoUrl']),
         email: _string(json['email']),
         phone: _string(json['phone']),
         alternatePhone: _string(json['alternatePhone']),
@@ -516,6 +525,50 @@ class ResidentDashboardApi {
     } on FormatException {
       throw const ResidentDashboardException(
         'The server returned invalid dashboard data.',
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  static Future<ResidentProfileDetails?> loadResidentProfile(
+    String accessToken,
+  ) async {
+    final client = http.Client();
+    try {
+      final response = await client
+          .get(
+            Uri.parse('$_apiBaseUrl/resident-dashboard/profile'),
+            headers: {
+              'Accept': 'application/json',
+              'Authorization': 'Bearer $accessToken',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      final body = response.body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 401) SessionManager.expire();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ResidentDashboardException(
+          _string(body['message']) ?? 'Could not load your resident profile.',
+        );
+      }
+      final profile = _asMap(body['data']);
+      return profile == null ? null : ResidentProfileDetails.fromJson(profile);
+    } on ResidentDashboardException {
+      rethrow;
+    } on http.ClientException {
+      throw const ResidentDashboardException(
+        'Cannot reach the server. Check the connection and try again.',
+      );
+    } on TimeoutException {
+      throw const ResidentDashboardException(
+        'The server took too long to respond. Try again.',
+      );
+    } on FormatException {
+      throw const ResidentDashboardException(
+        'The server returned invalid profile data.',
       );
     } finally {
       client.close();

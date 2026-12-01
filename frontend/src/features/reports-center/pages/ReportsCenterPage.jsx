@@ -37,6 +37,8 @@ const REQUESTS = {
   'amenity-details': reportsApi.getAmenityUtilization,
   'amenity-utilization': reportsApi.getAmenityUtilization,
   'amenity-bookings': reportsApi.getAmenityBookings,
+  'kids-activities': reportsApi.getKidsActivitiesReport,
+  advertisements: reportsApi.getAdvertisementsReport,
   'utility-meters': reportsApi.getUtilitySummary,
   'utility-readings': reportsApi.getUtilitySummary,
   'utility-summary': reportsApi.getUtilitySummary,
@@ -77,6 +79,12 @@ const LABELS = {
   totalValue: 'Contract value', expiringSoon: 'Expiring soon', totalPoValue: 'PO value', totalInvoiced: 'Invoiced',
   totalBookings: 'Bookings', cancellationRate: 'Cancellation rate', totalMeters: 'Total meters', totalConsumption: 'Consumption',
   totalAmount: 'Total amount',
+  totalActivities: 'Total activities', registeredFamilies: 'Registered families',
+  participatingChildren: 'Participating children', totalAdvertisements: 'Total advertisements',
+  activeAdvertisements: 'Active advertisements', scheduledAdvertisements: 'Scheduled advertisements',
+  expiredAdvertisements: 'Expired advertisements', inactiveAdvertisements: 'Inactive advertisements',
+  totalViews: 'Total views', residentsReached: 'Residents reached',
+  activityRows: 'Activities', advertisement_details: 'Advertisement details', activity_details: 'Activity details',
 };
 
 const humanize = (value) => String(value ?? '')
@@ -144,7 +152,8 @@ function StatusBadge({ value }) {
   return <span className={`rc-status-badge rc-status-${tone}`}>{humanize(label)}</span>;
 }
 
-function ReportTable({ title, rows }) {
+function ReportTable({ title, rows, reportKey }) {
+  const [expandedDescriptions, setExpandedDescriptions] = useState({});
   const displayRows = useMemo(() => rows.map((row) => {
     const employee = row.staff || row.Staff || row.employee || {};
     const employeeName = [
@@ -177,7 +186,18 @@ function ReportTable({ title, rows }) {
           <thead><tr>{columns.map((column) => <th key={column}>{displayLabel(column)}</th>)}</tr></thead>
           <tbody>{displayRows.map((row, index) => (
             <tr key={`${title}-${index}`}>
-              {columns.map((column) => <td key={column}>{/(status|availability)/i.test(column) && row[column] != null && row[column] !== '' ? <StatusBadge value={row[column]} /> : formatValue(row[column], column)}</td>)}
+              {columns.map((column) => {
+                const content = formatValue(row[column], column);
+                const isAdDescription = reportKey === 'advertisements' && column === 'advertisement_details' && content.length > 220;
+                const descriptionKey = `${title}-${index}`;
+                return <td key={column}>
+                  {/(status|availability)/i.test(column) && row[column] != null && row[column] !== ''
+                    ? <StatusBadge value={row[column]} />
+                    : isAdDescription
+                      ? <><div className={`rc-description-cell${expandedDescriptions[descriptionKey] ? ' is-expanded' : ''}`}>{content}</div><button type="button" className="rc-description-toggle" onClick={() => setExpandedDescriptions((current) => ({ ...current, [descriptionKey]: !current[descriptionKey] }))}>{expandedDescriptions[descriptionKey] ? 'Show less' : 'Show more'}</button></>
+                      : content}
+                </td>;
+              })}
             </tr>
           ))}</tbody>
         </table>
@@ -309,10 +329,10 @@ function ReportResults({ data, report }) {
     {reportNotes.map(([key, value]) => <div className="rc-report-note" key={key}><strong>{displayLabel(key)}</strong><p>{value}</p></div>)}
     {nestedSections.map((section) => <section className="rc-nested-section" key={section.key}>
       {Object.keys(section.scalar).length > 0 && <><div className="rc-section-title"><h3>{section.title}</h3></div><MetricCards data={section.scalar} prefix={`${section.key}-`} /></>}
-      {section.arrays.map((item) => <ReportTable key={`${section.key}-${item.key}`} title={item.title} rows={item.rows} />)}
+      {section.arrays.map((item) => <ReportTable key={`${section.key}-${item.key}`} title={item.title} rows={item.rows} reportKey={report.key} />)}
     </section>)}
     {chartArrays.map((item) => <MiniBars key={`chart-${item.key}`} title={`${item.title} overview`} rows={item.rows} />)}
-    {arrays.filter((item) => !chartKeys.has(item.key)).map((item) => <ReportTable key={item.key} title={item.title} rows={item.rows} />)}
+    {arrays.filter((item) => !chartKeys.has(item.key)).map((item) => <ReportTable key={item.key} title={item.title} rows={item.rows} reportKey={report.key} />)}
     {!Object.entries(scalarData).some(([key, value]) => isMetricValue(value, key)) && !reportNotes.length && !nestedSections.length && !arrays.some((item) => item.rows.length) && !reportData.responseTimeDefinition && <div className="rc-empty">No records match the selected filters.</div>}
   </>;
 }
@@ -323,12 +343,14 @@ export default function ReportsCenterPage() {
   const { pathname } = useLocation();
   const isSuperAdmin = hasRole('SUPER_ADMIN');
   const routeSection = pathname.startsWith('/reports/') ? pathname.split('/')[2] : '';
-  const initialGroup = ({ finance: 'finance', operations: 'operations', security: 'security', approvals: 'approvals' })[routeSection] || 'dashboard';
+  const initialGroup = ({ finance: 'finance', operations: 'operations', security: 'security', approvals: 'approvals', community: 'community', advertisements: 'advertisements' })[routeSection] || 'dashboard';
   const initialReport = ({
     finance: 'finance-dashboard',
     operations: 'society-operations',
     security: 'staff-summary',
     approvals: 'approvals-dashboard',
+    community: 'kids-activities',
+    advertisements: 'advertisements',
   })[routeSection] || 'dashboard';
   const visibleGroups = useMemo(() => REPORT_GROUPS.map((group) => ({
     ...group,
@@ -337,6 +359,7 @@ export default function ReportsCenterPage() {
 
   const [activeGroup, setActiveGroup] = useState(initialGroup);
   const [reportKey, setReportKey] = useState(initialReport);
+  const [selectedRecordId, setSelectedRecordId] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [includeRows, setIncludeRows] = useState(true);
@@ -355,6 +378,29 @@ export default function ReportsCenterPage() {
 
   const currentGroup = visibleGroups.find((group) => group.key === activeGroup) || visibleGroups[0];
   const currentReport = REPORT_BY_KEY[reportKey] || currentGroup?.reports[0];
+  const isRecordSelectableReport = ['kids-activities', 'advertisements'].includes(currentReport?.key);
+  const availableRecords = useMemo(() => currentReport?.key === 'kids-activities'
+    ? asRows(data?.activityRows)
+    : currentReport?.key === 'advertisements'
+      ? asRows(data?.rows)
+      : [], [currentReport?.key, data]);
+  const recordIdField = currentReport?.key === 'kids-activities' ? 'activity_id' : 'advertisement_id';
+  const selectedReportData = useMemo(() => {
+    if (!selectedRecordId || !data || !isRecordSelectableReport) return data;
+    if (currentReport.key === 'kids-activities') {
+      return {
+        ...data,
+        reportSummary: undefined,
+        activityRows: asRows(data.activityRows).filter((row) => row.activity_id === selectedRecordId),
+        registrations: asRows(data.registrations).filter((row) => row.activity_id === selectedRecordId),
+      };
+    }
+    return {
+      ...data,
+      reportSummary: undefined,
+      rows: asRows(data.rows).filter((row) => row.advertisement_id === selectedRecordId),
+    };
+  }, [currentReport?.key, data, isRecordSelectableReport, selectedRecordId]);
   const canExport = Boolean(currentReport && hasPermission('REPORT_EXPORT'));
   const needsSociety = isSuperAdmin && !societyId;
 
@@ -394,6 +440,11 @@ export default function ReportsCenterPage() {
     if (!group.reports.some((report) => report.key === reportKey)) setReportKey(group.reports[0].key);
   }, [visibleGroups, activeGroup, reportKey]);
 
+  useEffect(() => {
+    if (!selectedRecordId || loading || !data || !isRecordSelectableReport) return;
+    if (!availableRecords.some((record) => record[recordIdField] === selectedRecordId)) setSelectedRecordId('');
+  }, [availableRecords, data, isRecordSelectableReport, loading, recordIdField, selectedRecordId]);
+
   const makeParams = useCallback((report) => {
     const params = {};
     if (isSuperAdmin && societyId) params.societyId = societyId;
@@ -407,7 +458,7 @@ export default function ReportsCenterPage() {
     }
     // The contracts and quotation-comparison schemas intentionally accept a narrower query.
     if (report?.key !== 'dashboard' && !report?.rfqId && !report?.expiringDays) {
-      params.includeRows = includeRows;
+      params.includeRows = ['kids-activities', 'advertisements'].includes(report.key) || includeRows;
       params.limit = Number(limit) || 500;
     }
     if (report?.rfqId) params.rfqId = rfqId.trim();
@@ -455,29 +506,45 @@ export default function ReportsCenterPage() {
     setLoading(false);
     setActiveGroup(group.key);
     setReportKey(group.reports[0].key);
-    setData(null); setError(''); setNotice('');
+    setData(null); setSelectedRecordId(''); setError(''); setNotice('');
   };
 
-  const chooseReport = (key) => { requestRef.current += 1; setLoading(false); setReportKey(key); setData(null); setError(''); setNotice(''); };
+  const chooseReport = (key) => { requestRef.current += 1; setLoading(false); setReportKey(key); setSelectedRecordId(''); setData(null); setError(''); setNotice(''); };
 
-  const exportReport = async (format) => {
+  const exportReport = async (format, recordId = '') => {
     if (!canExport || !['csv', 'pdf', 'xlsx'].includes(format)) return;
     if (needsSociety) { dispatchActionToast('error', 'Select a society before exporting reports.'); return; }
     if (fromDate && toDate && fromDate > toDate) { dispatchActionToast('error', 'The end date cannot be earlier than the start date.'); return; }
     if (currentReport.rfqId && !rfqId) { dispatchActionToast('error', 'Select an RFQ to compare its quotations.'); return; }
     setExporting(format); setError(''); setNotice('');
     try {
+      const selectedExportId = recordId || (isRecordSelectableReport ? selectedRecordId : '');
       const response = currentReport.exportKey
         ? await reportsApi.downloadReport(currentReport.exportKey, { ...makeParams(currentReport), includeRows: true }, format)
         : await reportsApi.downloadReportData(
           currentReport.key,
-          { ...makeParams(currentReport), limit: Number(limit) || 500 },
+          { ...makeParams(currentReport), limit: Number(limit) || 500, ...(selectedExportId ? { recordId: selectedExportId } : {}) },
           format
         );
       const mimeExtension = format === 'xlsx' ? 'xlsx' : format;
+      const downloadBlob = response.data instanceof Blob
+        ? response.data
+        : new Blob([response.data], { type: format === 'pdf' ? 'application/pdf' : undefined });
+      if (format === 'pdf') {
+        const signature = downloadBlob.size >= 5 ? await downloadBlob.slice(0, 5).text() : '';
+        if (signature !== '%PDF-') {
+          let message = 'The server did not return a valid PDF. Please retry the report.';
+          try {
+            const payload = JSON.parse(await downloadBlob.text());
+            message = payload.message || message;
+          } catch { /* keep the PDF-specific fallback */ }
+          dispatchActionToast('error', message);
+          return;
+        }
+      }
       const disposition = response.headers?.['content-disposition'] || '';
       const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || `reports-${currentReport.exportKey || currentReport.key}.${mimeExtension}`;
-      const blobUrl = window.URL.createObjectURL(response.data);
+      const blobUrl = window.URL.createObjectURL(downloadBlob);
       const anchor = document.createElement('a'); anchor.href = blobUrl; anchor.download = filename;
       document.body.appendChild(anchor); anchor.click(); anchor.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
@@ -535,7 +602,13 @@ export default function ReportsCenterPage() {
           {currentReport?.expiringDays && <div className="rc-control"><label htmlFor="rc-expiry">Expiring within</label><select id="rc-expiry" className="input" value={expiringInDays} onChange={(event) => setExpiringInDays(event.target.value)}>{[7, 15, 30, 60, 90, 180, 365].map((days) => <option key={days} value={days}>{days} days</option>)}</select></div>}
           {currentReport?.rfqId && <div className="rc-control rc-rfq-control"><label htmlFor="rc-rfq">RFQ</label><select id="rc-rfq" className="input" value={rfqId} onChange={(event) => setRfqId(event.target.value)} disabled={rfqOptionsLoading || Boolean(rfqOptionsError)}><option value="">{rfqOptionsLoading ? 'Loading RFQs...' : rfqOptionsError ? 'RFQs could not be loaded' : rfqOptions.length ? 'Select an RFQ' : 'No RFQs found for this society'}</option>{rfqOptions.map((rfq) => <option key={rfq.id} value={rfq.id}>{rfq.rfq_no} · {rfq.request_no} · {String(rfq.status || '').replaceAll('_', ' ')}</option>)}</select>{rfqOptionsError && <p className="field-hint">{rfqOptionsError}</p>}</div>}
           {!currentReport?.rfqId && !currentReport?.expiringDays && currentReport?.key !== 'dashboard' && <div className="rc-control rc-limit-control"><label htmlFor="rc-limit">Detail row limit</label><select id="rc-limit" className="input" value={limit} onChange={(event) => setLimit(event.target.value)}>{[100, 250, 500, 1000, 2500, 5000].map((count) => <option key={count} value={count}>{count.toLocaleString('en-IN')} rows</option>)}</select></div>}
-          {currentReport?.key !== 'dashboard' && !currentReport?.rfqId && !currentReport?.expiringDays && <label className="rc-include-rows"><input type="checkbox" checked={includeRows} onChange={(event) => setIncludeRows(event.target.checked)} /> Include detail rows</label>}
+          {isRecordSelectableReport && <div className="rc-control rc-record-select"><label htmlFor="rc-record">{currentReport.key === 'kids-activities' ? 'Select activity' : 'Select advertisement'}</label><select id="rc-record" className="input" value={selectedRecordId} onChange={(event) => setSelectedRecordId(event.target.value)} disabled={loading || !availableRecords.length}><option value="">All {currentReport.key === 'kids-activities' ? 'activities' : 'advertisements'}</option>{availableRecords.map((record) => {
+            const id = record[recordIdField];
+            const name = currentReport.key === 'kids-activities' ? record.activity : record.advertisement;
+            const date = currentReport.key === 'kids-activities' ? record.activity_date : record.starts_on;
+            return <option key={id} value={id}>{name || 'Untitled'}{date ? ` — ${date}` : ''}</option>;
+          })}</select>{loading && <span className="field-hint">Loading records…</span>}{!loading && !availableRecords.length && <span className="field-hint">No records available for these filters.</span>}</div>}
+          {currentReport?.key !== 'dashboard' && !currentReport?.rfqId && !currentReport?.expiringDays && !isRecordSelectableReport && <label className="rc-include-rows"><input type="checkbox" checked={includeRows} onChange={(event) => setIncludeRows(event.target.checked)} /> Include detail rows</label>}
           <button type="button" className="btn btn-primary rc-run-button" onClick={() => runReport()} disabled={loading || exporting !== ''}><Activity size={15} /> {loading ? 'Loading…' : 'Run report'}</button>
         </div>
 
@@ -551,7 +624,7 @@ export default function ReportsCenterPage() {
         {notice && <div className="rc-message rc-message-success"><CheckCircle2 size={17} /><span>{notice}</span><button type="button" onClick={() => setNotice('')} aria-label="Dismiss message">×</button></div>}
 
         <div className="rc-results-head"><div><h3>Report results</h3><p>{fromDate || toDate ? `Date range: ${fromDate || 'start'} – ${toDate || 'today'}` : 'Showing the data returned by the selected report endpoint.'}</p></div>{loading && <span className="rc-loading-label"><span className="rc-loading-dot" /> Loading report</span>}</div>
-        {loading && !data ? <div className="rc-loading-state"><span className="rc-spinner" /> Loading report data…</div> : data ? <ReportResults data={data} report={currentReport} /> : <div className="rc-empty"><Wallet size={24} /><strong>No report loaded yet</strong><span>Run this report to load the latest data from the backend.</span></div>}
+        {loading && !data ? <div className="rc-loading-state"><span className="rc-spinner" /> Loading report data…</div> : data ? <ReportResults data={selectedReportData} report={currentReport} /> : <div className="rc-empty"><Wallet size={24} /><strong>No report loaded yet</strong><span>Run this report to load the latest data from the backend.</span></div>}
         {currentReport?.key === 'parking' && <p className="rc-footnote">The selected dates filter parking visits only; slot and allocation totals reflect the current state.</p>}
         {currentReport?.key === 'procurement-summary' && <p className="rc-footnote">This report provides summary counts and amounts; flat-row exports are not supported by the API.</p>}
       </section>

@@ -68,6 +68,16 @@ export const REPORT_GROUPS = [
     ],
   },
   {
+    key: 'community', label: 'Community', permission: 'COMMUNITY_EVENT_READ', reports: [
+      { key: 'kids-activities', label: 'Kids activities', title: 'Kids Activities report', description: 'Activities scheduled for children, including registration totals and participating children.', permission: 'COMMUNITY_EVENT_READ', dates: true },
+    ],
+  },
+  {
+    key: 'advertisements', label: 'Advertisement', permission: 'ADVERTISEMENT_READ', reports: [
+      { key: 'advertisements', label: 'Advertisements', title: 'Advertisement report', description: 'Resident advertisements, their active dates, status and view totals.', permission: 'ADVERTISEMENT_READ', dates: true },
+    ],
+  },
+  {
     key: 'amenities', label: 'Amenities', permission: 'REPORT_AMENITY_READ', reports: [
       { key: 'amenity-details', label: 'Amenity details', title: 'Amenity details report', permission: 'REPORT_AMENITY_READ', dates: true },
       { key: 'amenity-utilization', label: 'Utilization & revenue', title: 'Amenity utilization report', permission: 'REPORT_AMENITY_READ', dates: true },
