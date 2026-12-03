@@ -1767,32 +1767,6 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
         if (!didPop) _handleBack();
       },
       child: Scaffold(
-      backgroundColor: const Color(0xFFF5F7FB),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            if (_activeSection != _ResidentSection.profile)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
-                child: _topBar(context, _dashboardData),
-              ),
-            Expanded(
-              child: switch (_activeSection) {
-                _ResidentSection.payments =>
-                  ResidentFinanceScreen(user: widget.user, onBack: _handleBack),
-                _ResidentSection.visitors =>
-                  ResidentVisitorsScreen(user: widget.user, onBack: _handleBack),
-                _ResidentSection.complaints =>
-                  ResidentComplaintsScreen(user: widget.user, onBack: _handleBack),
-                _ResidentSection.insuranceOffers => InsuranceOffersScreen(
-                  accessToken: widget.user.accessToken,
-                  onBack: _handleBack,
-                ),
-                _ResidentSection.amenities => ResidentAmenitiesScreen(
-                  user: widget.user,
-                  onBookingCreated: _addUpcomingBooking,
-                  onBack: _handleBack,
         backgroundColor: const Color(0xFFF5F7FB),
         body: SafeArea(
           bottom: false,
@@ -1815,6 +1789,10 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
                   ),
                   _ResidentSection.complaints => ResidentComplaintsScreen(
                     user: widget.user,
+                    onBack: _handleBack,
+                  ),
+                  _ResidentSection.insuranceOffers => InsuranceOffersScreen(
+                    accessToken: widget.user.accessToken,
                     onBack: _handleBack,
                   ),
                   _ResidentSection.amenities => ResidentAmenitiesScreen(
