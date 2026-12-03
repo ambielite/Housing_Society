@@ -2948,3 +2948,23 @@ body .dashboard-page .dashboard-panel .chip { padding: 7px 12px; font-size: 12px
 .finance-income-form-grid textarea { resize: vertical; }
 .finance-income-modal form > footer { flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 16px 26px; border-top: 1px solid #e5e7eb; background: #fff; }
 @media(max-width:650px){.finance-income-summary{grid-template-columns:1fr}.finance-income-modal>header{padding:18px 18px 14px}.finance-income-modal form>.finance-income-form-grid{grid-template-columns:1fr;margin:16px;padding:16px}.finance-income-form-grid>label.wide{grid-column:auto}.finance-income-modal form>footer{padding:14px 18px}}
+.community-classified-filters { display:flex; gap:8px; overflow-x:auto; padding: 8px 0 14px; }
+.community-classified-filters button { flex:0 0 auto; border:1px solid #dce4f0; border-radius:999px; padding:8px 13px; color:#52627a; background:#fff; font-weight:700; cursor:pointer; }
+.community-classified-filters button.active { border-color:#5145e5; color:#5145e5; background:#efefff; }
+/* Keep the classifieds table readable; its wide field set scrolls horizontally instead of collapsing headers together. */
+.community-page .community-resource-classifieds .society-table-wrap { width: 100%; min-width: 0; overflow-x: auto; }
+.community-page .community-resource-classifieds .society-table { width: 100%; min-width: 1730px; table-layout: fixed; }
+.community-page .community-resource-classifieds .society-table th,
+.community-page .community-resource-classifieds .society-table td { padding: 13px 12px; vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.community-page .community-resource-classifieds .society-table th:nth-child(1),.community-page .community-resource-classifieds .society-table td:nth-child(1) { width: 245px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(2),.community-page .community-resource-classifieds .society-table td:nth-child(2) { width: 130px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(3),.community-page .community-resource-classifieds .society-table td:nth-child(3) { width: 125px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(4),.community-page .community-resource-classifieds .society-table td:nth-child(4) { width: 130px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(5),.community-page .community-resource-classifieds .society-table td:nth-child(5) { width: 110px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(6),.community-page .community-resource-classifieds .society-table td:nth-child(6) { width: 95px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(7),.community-page .community-resource-classifieds .society-table td:nth-child(7) { width: 135px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(8),.community-page .community-resource-classifieds .society-table td:nth-child(8) { width: 130px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(9),.community-page .community-resource-classifieds .society-table td:nth-child(9) { width: 180px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(10),.community-page .community-resource-classifieds .society-table td:nth-child(10) { width: 130px; }
+.community-page .community-resource-classifieds .society-table th:nth-child(11),.community-page .community-resource-classifieds .society-table td:nth-child(11) { width: 320px; }
+.community-page .community-resource-classifieds .society-row-actions { display: grid; grid-template-columns: repeat(3, max-content); gap: 8px; align-items: center; justify-content: start; }

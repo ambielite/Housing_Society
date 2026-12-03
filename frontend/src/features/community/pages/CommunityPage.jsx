@@ -23,7 +23,7 @@ const configs = {
   forums: { title: "Forums", base: "/community-forums", create: true, fields: ["societyId", "name", "description", "category", "visibility", "status"] },
   posts: { title: "Posts", base: "/community-posts", create: true, fields: ["forumId", "title", "content", "status"] },
   comments: { title: "Comments", base: "/community", create: true, fields: ["content"], endpoint: (row) => `/community/posts/${row.postId}/comments` },
-  classifieds: { title: "Classifieds", base: "/community-classifieds", create: true, fields: ["societyId", "sellerId", "title", "description", "category", "price", "isNegotiable", "contactPhone", "contactEmail"] },
+  classifieds: { title: "Classifieds", base: "/community-classifieds", create: true, fields: ["societyId", "sellerId", "title", "description", "category", "isPropertyListing", "propertyType", "towerName", "unitNumber", "bhk", "carpetArea", "furnishingStatus", "monthlyRent", "salePrice", "securityDeposit", "availabilityDate", "ownerAuthorizationStatus", "contactPreference", "images", "amenities", "additionalTerms", "price", "isNegotiable", "contactPhone", "contactEmail"] },
   events: { title: "Events", base: "/community-events", create: true, fields: ["societyId", "title", "description", "category", "venue", "startAt", "endAt", "registrationStartAt", "registrationEndAt", "capacity", "isFree", "ticketPrice"] },
   rsvps: { title: "Event RSVP", base: "/community-events/rsvps", fields: ["userId", "totalTickets", "guestCount", "teamName"] },
   meetings: { title: "Meetings", base: "/community-meetings", create: true, fields: ["societyId", "title", "description", "meetingType", "scheduledAt", "endAt", "venue", "meetingLink"] },
@@ -56,6 +56,12 @@ const actions = {
   // Ballot actions stay unavailable until eligibility, quorum, secrecy and audit rules are approved.
 };
 const workflowActionsFor = (key, row) => {
+  if (key === "classifieds" && row.isPropertyListing) {
+    const status = String(row.status || "DRAFT").toUpperCase();
+    const verified = String(row.ownerAuthorizationStatus || row.owner_authorization_status || "PENDING").toUpperCase() === "VERIFIED";
+    const next = { DRAFT: [["submit", "Submit for review"]], REJECTED: [["submit", "Resubmit"]], NEEDS_CORRECTION: [["submit", "Resubmit"]], PENDING_APPROVAL: [...(verified ? [["approve", "Approve & publish"]] : [["verify-owner", "Verify owner"]]), ["needs-correction", "Request corrections"], ["reject", "Reject"]], APPROVED: [["publish", "Publish"]], PUBLISHED: [[row.category === "FOR_RENT" ? "rented" : "sold", row.category === "FOR_RENT" ? "Mark rented" : "Mark sold"], ["pause", "Pause"], ["withdraw", "Withdraw"]], PAUSED: [["publish", "Republish"], ["withdraw", "Withdraw"]] }[status] || [];
+    return [...next, ["history", "View history"]];
+  }
   if (key === "voting") {
     const status = String(row.status || "DRAFT").toUpperCase();
     if (status === "DRAFT") {
@@ -119,6 +125,7 @@ export default function CommunityPage() {
   const [eventParticipants, setEventParticipants] = useState({});
   const [expandedEventParticipants, setExpandedEventParticipants] = useState(null);
   const [loadingEventParticipants, setLoadingEventParticipants] = useState(null);
+  const [classifiedFilter, setClassifiedFilter] = useState("ALL");
   const [lookups, setLookups] = useState({ societies: [], residents: [] });
   useEffect(() => setTab(section === "overview" ? "dashboard" : section), [section]);
   const selectTab = (key) => {
@@ -164,8 +171,18 @@ export default function CommunityPage() {
   const recordCount = activeKeys.reduce((total, key) => total + (data[key] || []).length, 0);
   const formOptions = { ...lookups, forums: data.forums || [], meetings: data.meetings || [], governanceMeetings: data.governance || [], agendas: data.agendas || [], events: data.events || [] };
   const openCreate = (key, extra = {}) => { setError(""); setNotice(""); setForm({ societyId: selectedSocietyId(), ...extra }); setDialog({ key }); };
-  const run = async (callback) => { setBusy(true); setError(""); setNotice(""); try { const result = await callback(); if (result === false) return; await load(); setDialog(null); setNotice("Changes saved."); } catch (e) { setError(e.response?.data?.message || e.message || "Could not complete the request."); } finally { setBusy(false); } };
+  const run = async (callback) => { setBusy(true); setError(""); setNotice(""); try { const result = await callback(); if (result === false) return; await load(); setDialog(null); if (tab !== "classifieds") setNotice("Changes saved."); } catch (e) { setError(e.response?.data?.message || e.message || "Could not complete the request."); } finally { setBusy(false); } };
   const act = (key, row, action) => run(async () => { let payload = {};
+    if (key === "classifieds" && action === "verify-owner") {
+      await communityApi.put(`${configs[key].base}/${idOf(row)}`, { ownerAuthorizationStatus: "VERIFIED" });
+      return;
+    }
+    if (key === "classifieds" && action === "history") {
+      const response = await communityApi.get(`/community-classifieds/property/admin/listings/${idOf(row)}/history`);
+      const history = rowsFrom(response);
+      window.alert(history.length ? history.map((entry) => `${entry.previous_status || "Created"} → ${entry.new_status} · ${new Date(entry.changed_at).toLocaleString()}${entry.moderation_note ? `\n${entry.moderation_note}` : ""}`).join("\n\n") : "No status changes recorded yet.");
+      return;
+    }
     if (key === "governance" && action === "publish-notice") {
       const noticeDate = window.prompt("Notice date (YYYY-MM-DD):", new Date().toISOString().slice(0, 10));
       if (noticeDate === null) return false;
@@ -184,12 +201,33 @@ export default function CommunityPage() {
       payload = action === "status" ? { status: text } : { reason: text.trim() };
       if (!text.trim()) throw new Error("A reason is required.");
     }
+    if (action === "approve" && key === "classifieds") {
+      const moderatorId = user?.id || user?.userId || user?.user?.id || currentUserId();
+      if (!moderatorId) throw new Error("Could not identify the signed-in user. Sign in again and retry.");
+      payload.moderatorId = moderatorId;
+    }
+    if (action === "reject" && key === "classifieds") {
+      const moderatorId = user?.id || user?.userId || user?.user?.id || currentUserId();
+      if (!moderatorId) throw new Error("Could not identify the signed-in user. Sign in again and retry.");
+      payload.moderatorId = moderatorId;
+      payload.moderationNote = payload.reason;
+      delete payload.reason;
+    }
     if (action === "approve" && ["events", "meetings", "minutes"].includes(key)) {
       const approverId = user?.id || user?.userId || user?.user?.id || currentUserId();
       if (!approverId) throw new Error("Could not identify the signed-in user. Sign in again and retry.");
       payload.approvedBy = approverId;
     }
-    await communityApi.post(`${configs[key].base}/${idOf(row)}/${action}`, payload); });
+    if (key === "classifieds" && ["needs-correction", "pause", "withdraw", "rented"].includes(action)) {
+      if (action === "needs-correction") {
+        const moderationNote = window.prompt("Tell the owner what needs to be corrected:");
+        if (moderationNote === null) return false;
+        if (!moderationNote.trim()) throw new Error("A correction note is required.");
+        payload.moderationNote = moderationNote.trim();
+      }
+      const status = { "needs-correction": "NEEDS_CORRECTION", pause: "PAUSED", withdraw: "WITHDRAWN", rented: "RENTED" }[action];
+      await communityApi.post(`${configs[key].base}/${idOf(row)}/property-status/${status}`, payload);
+    } else await communityApi.post(`${configs[key].base}/${idOf(row)}/${action}`, payload); });
   const remove = async (key, row) => { if (!await confirmDashboardAction("Delete this record permanently?")) return; const endpoint = key === "comments" ? `/community/posts/${row.postId || idOf(dialog?.parent)}/comments/${idOf(row)}` : `${configs[key].base}/${idOf(row)}`; run(() => communityApi.delete(endpoint)); };
   const saveDialog = async () => {
     const key = dialog.key; const payload = { ...form }; let endpoint = configs[key].base;
@@ -199,7 +237,8 @@ export default function CommunityPage() {
         if (payload[field] && String(payload[field]).slice(0, 10) < localToday()) throw new Error(`${label} cannot be before today.`);
       }
     }
-    Object.keys(payload).forEach((name) => { if (payload[name] === "") delete payload[name]; else if (["price", "ticketPrice", "capacity", "totalTickets", "guestCount", "agendaOrder", "noticePeriodDays", "quorumRequired"].includes(name)) payload[name] = Number(payload[name]); else if (["isFree", "isNegotiable", "isActive", "discussionRequired", "decisionRequired", "candidateApprovalRequired", "identityVerificationRequired", "otpRequired"].includes(name)) payload[name] = payload[name] === "true"; });
+    Object.keys(payload).forEach((name) => { if (payload[name] === "") delete payload[name]; else if (["price", "ticketPrice", "capacity", "totalTickets", "guestCount", "agendaOrder", "noticePeriodDays", "quorumRequired", "monthlyRent", "salePrice", "securityDeposit", "carpetArea"].includes(name)) payload[name] = Number(payload[name]); else if (["isFree", "isNegotiable", "isActive", "isPropertyListing", "discussionRequired", "decisionRequired", "candidateApprovalRequired", "identityVerificationRequired", "otpRequired"].includes(name)) payload[name] = payload[name] === "true"; });
+    if (key === "classifieds") for (const field of ["images", "amenities"]) if (typeof payload[field] === "string") payload[field] = payload[field].split(/[,\n]/).map((item) => item.trim()).filter(Boolean);
     if (["posts", "comments", "attendance", "rsvps"].includes(key)) payload.userId = payload.userId || currentUserId();
     if (["events", "meetings", "groups", "forums", "governance", "rules"].includes(key) && currentUserId()) payload.createdBy = currentUserId();
     if (key === "rules" && typeof payload.configuration === "string") payload.configuration = JSON.parse(payload.configuration || "{}");
@@ -233,7 +272,15 @@ export default function CommunityPage() {
       setLoadingEventParticipants((current) => current === eventId ? null : current);
     }
   };
-  const filtered = (key) => (data[key] || []).filter((r) => JSON.stringify(r).toLowerCase().includes(search.toLowerCase()));
+  const filtered = (key) => (data[key] || []).filter((r) => {
+    const matchesSearch = JSON.stringify(r).toLowerCase().includes(search.toLowerCase());
+    if (!matchesSearch || key !== "classifieds") return matchesSearch;
+    if (classifiedFilter === "GENERAL") return !r.isPropertyListing;
+    if (classifiedFilter === "RENT") return r.isPropertyListing && r.category === "FOR_RENT";
+    if (classifiedFilter === "SALE") return r.isPropertyListing && r.category === "FOR_SALE";
+    if (classifiedFilter === "PENDING") return r.isPropertyListing && r.status === "PENDING_APPROVAL";
+    return true;
+  });
   const resourceTab = (key) => <CommunityResourcePanel resource={key} title={key === "voting" ? "Voting records and drafts" : configs[key].title} rows={filtered(key)} loading={loading} onCreate={configs[key].create ? () => openCreate(key) : null} onAction={(row) => workflowActionsFor(key, row).map(([action, label]) => ({ label, run: () => (["events", "meetings", "governance", "voting"].includes(key) && action === "cancel") ? (setCancellationReason(""), setCancellationTarget({ key, row })) : act(key, row, action) }))} onDelete={key === "voting" ? null : (row) => remove(key, row)} relatedLabel={key === "posts" ? "Comments" : key === "events" ? "RSVP" : key === "voting" ? "Manage voting" : "Manage members"} onOpenRelated={key === "posts" ? openComments : key === "events" ? (row) => { setForm({}); setDialog({ key: "rsvps", parent: row }); } : key === "groups" ? setMemberGroup : key === "voting" ? setVotingManage : null} onOpenParticipants={key === "events" ? openEventParticipants : null} expandedRelatedId={expandedEventParticipants} relatedRows={eventParticipants} loadingRelatedId={loadingEventParticipants} />;
   const submitEventCancellation = async (event) => {
     event.preventDefault();
@@ -257,6 +304,7 @@ export default function CommunityPage() {
     {tab === "kids-activities" && <KidsActivitiesPanel />}
     {tab !== "dashboard" && tab !== "kids-activities" && <div className="society-toolbar"><label className="society-search"><Search size={17}/><input aria-label="Search community records" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search records"/></label><span className="society-count">{loading ? "Loading" : `${recordCount} ${recordCount === 1 ? "record" : "records"}`}</span></div>}
     {tab === "voting" && <aside className="community-compliance-note" role="note"><span className="community-compliance-icon"><CircleAlert size={18}/></span><div><strong>Voting setup is available; opening a ballot is approval-gated</strong><p>You can prepare draft voting records and governance rules. Opening a ballot, issuing ballots, accepting votes, and tallying require formally approved eligibility, quorum, ballot secrecy, and audit requirements.</p></div></aside>}
+    {tab === "classifieds" && <div className="community-classified-filters" aria-label="Filter classified records">{[["ALL","All classifieds"],["GENERAL","General classifieds"],["RENT","Rental properties"],["SALE","Resale properties"],["PENDING","Pending approval"]].map(([key,label])=><button key={key} type="button" className={classifiedFilter===key?"active":""} onClick={()=>setClassifiedFilter(key)}>{label}</button>)}</div>}
     {tab !== "overview" && tab !== "kids-activities" && activeKeys.map((key) => configs[key] && resourceTab(key))}
     {dialog && <div className="society-modal-layer" onMouseDown={(event) => event.target === event.currentTarget && setDialog(null)}><section className="society-form-modal security-record-modal community-record-modal" role="dialog" aria-modal="true" aria-labelledby="community-record-title"><header className="society-form-header"><div><span className="society-eyebrow">COMMUNITY WORKSPACE</span><h2 id="community-record-title">{dialog.key === "comments" ? `Comment on ${titleOf(dialog.parent)}` : configs[dialog.key]?.title}</h2><p>Complete the details below to save this record.</p></div><button type="button" className="modal-close-btn" aria-label="Close" onClick={() => setDialog(null)}><X size={18} aria-hidden="true" /></button></header>
       {error && <p className="security-form-error" role="alert">{error}</p>}

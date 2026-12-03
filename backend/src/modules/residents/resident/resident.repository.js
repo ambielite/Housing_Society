@@ -7,7 +7,7 @@ const create = async (data, options = {}) => {
     return await Resident.create(data, options);
 };
 
-const listResidentRoleUsers = async ({ societyId, userId, transaction } = {}) => {
+const listResidentRoleUsers = async ({ societyId, userId, residentId, transaction } = {}) => {
     const userFilter = userId ? "AND u.id = :userId" : "";
     return sequelize.query(
         `SELECT u.id, u.email, u.phone, u.first_name, u.last_name,
@@ -16,7 +16,7 @@ const listResidentRoleUsers = async ({ societyId, userId, transaction } = {}) =>
          JOIN user_roles ur ON ur.user_id = u.id
          JOIN roles r ON r.id = ur.role_id
          WHERE u.status = 'ACTIVE'
-           AND r.code = 'RESIDENT_APP'
+           AND r.code IN ('RESIDENT_APP', 'RESIDENT')
            AND r.status = 'ACTIVE'
            AND (ur.society_id = :societyId OR ur.society_id IS NULL)
            AND (
@@ -29,21 +29,14 @@ const listResidentRoleUsers = async ({ societyId, userId, transaction } = {}) =>
              )
            )
            AND NOT EXISTS (
-             SELECT 1
-             FROM user_roles other_ur
-             JOIN roles other_role ON other_role.id = other_ur.role_id
-             WHERE other_ur.user_id = u.id
-               AND other_role.code <> 'RESIDENT_APP'
-               AND (other_ur.society_id = :societyId OR other_ur.society_id IS NULL)
-           )
-           AND NOT EXISTS (
              SELECT 1 FROM residents linked
              WHERE linked.society_id = :societyId AND linked.user_id = u.id
+               AND (:residentId IS NULL OR linked.id <> :residentId)
            )
            ${userFilter}
          ORDER BY u.first_name, u.last_name, u.email`,
         {
-            replacements: { societyId, ...(userId ? { userId } : {}) },
+            replacements: { societyId, residentId: residentId || null, ...(userId ? { userId } : {}) },
             type: QueryTypes.SELECT,
             transaction
         }

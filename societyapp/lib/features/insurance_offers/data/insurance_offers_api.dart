@@ -15,21 +15,8 @@ class InsuranceOffersApi {
     final data = await _get('/insurance/resident/offers',token);
     return (data as List? ?? const []).whereType<Map<String,dynamic>>().toList();
   }
-  static Future<List<Map<String,dynamic>>> requests(String token) async {
-    final data = await _get('/insurance/resident/referrals',token);
-    return (data as List? ?? const []).whereType<Map<String,dynamic>>().toList();
-  }
-  static Future<Map<String,dynamic>> requestCallback(String token,String offerId) async =>
-      Map<String,dynamic>.from(await _post('/insurance/resident/offers/$offerId/contact-requests',token,{'consentGiven':true}) as Map);
-  static Future<void> cancelRequest(String token,String requestId) async =>
-      _post('/insurance/resident/referrals/$requestId/cancel',token,{});
-
   static Future<dynamic> _get(String path,String token) async {
     final response=await http.get(Uri.parse('$_apiBaseUrl$path'),headers:{'Authorization':'Bearer $token','Accept':'application/json'}).timeout(const Duration(seconds:20));
-    return _decode(response);
-  }
-  static Future<dynamic> _post(String path,String token,Map<String,dynamic> body) async {
-    final response=await http.post(Uri.parse('$_apiBaseUrl$path'),headers:{'Authorization':'Bearer $token','Content-Type':'application/json','Accept':'application/json'},body:jsonEncode(body)).timeout(const Duration(seconds:20));
     return _decode(response);
   }
   static dynamic _decode(http.Response response) {

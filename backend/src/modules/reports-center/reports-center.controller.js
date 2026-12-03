@@ -498,9 +498,77 @@ const sendCompactPdf = (res, name, data, period, society) => {
     });
   };
 
+  // Finance transaction records belong together on one table row. The
+  // generic report layout splits wide records across multiple tables, which
+  // makes a single payment look like several separate records in the PDF.
+  const drawIncomeExpenseTable = (records) => {
+    const usableWidth = doc.page.width - 72;
+    const columns = [
+      { label: 'Date', key: 'Transaction Date', width: 70 },
+      { label: 'Type', key: 'Transaction Type', width: 70 },
+      { label: 'Income source / details', key: 'Income Source', width: 115 },
+      { label: 'Resident', key: 'Resident Name', width: 105 },
+      { label: 'Flat', key: 'Flat', width: 52 },
+      { label: 'Payment reference', key: 'Payment Reference', width: 90 },
+      { label: 'Method', key: 'Payment Method', width: 65 },
+      { label: 'Income', key: 'Income Amount', width: 65 },
+      { label: 'Expense', key: 'Expense Amount', width: 65 },
+      { label: 'Status', key: 'Status', width: 72 },
+    ];
+    const scale = usableWidth / columns.reduce((sum, column) => sum + column.width, 0);
+    const widths = columns.map((column) => column.width * scale);
+    const valueFor = (fields, key) => {
+      const value = fields.find((field) => field.label === key)?.value;
+      if (!value) return '-';
+      if (key === 'Income Source') {
+        const description = fields.find((field) => field.label === 'Description')?.value;
+        return description && description !== value ? `${value} — ${description}` : value;
+      }
+      return value;
+    };
+    const drawHeaderRow = () => {
+      const y = doc.y;
+      doc.rect(36, y, usableWidth, 27).fill('#edf1ff');
+      let x = 36;
+      columns.forEach((column, index) => {
+        doc.fillColor('#344563').font('Helvetica-Bold').fontSize(6.5)
+          .text(column.label, x + 4, y + 6, { width: widths[index] - 8, height: 17, ellipsis: true });
+        x += widths[index];
+      });
+      doc.y = y + 27;
+    };
+
+    drawHeaderRow();
+    records.forEach((fields, index) => {
+      const values = columns.map((column) => valueFor(fields, column.key));
+      const rowHeight = Math.max(27, ...values.map((value, columnIndex) => {
+        doc.font('Helvetica').fontSize(6.8);
+        return doc.heightOfString(String(value), { width: widths[columnIndex] - 8, lineGap: 1 }) + 10;
+      }));
+      if (doc.y + rowHeight > bottom()) {
+        addContentPage();
+        drawHeaderRow();
+      }
+      const y = doc.y;
+      if (index % 2 === 1) doc.rect(36, y, usableWidth, rowHeight).fill('#f8faff');
+      let x = 36;
+      values.forEach((value, columnIndex) => {
+        doc.rect(x, y, widths[columnIndex], rowHeight).lineWidth(0.45).strokeColor('#dfe5ef').stroke();
+        doc.fillColor('#17243a').font('Helvetica').fontSize(6.8)
+          .text(String(value), x + 4, y + 5, { width: widths[columnIndex] - 8, lineGap: 1 });
+        x += widths[columnIndex];
+      });
+      doc.y = y + rowHeight;
+    });
+    doc.y += 12;
+  };
+
   sections.forEach((section) => {
     sectionTitle(section.title, `${section.total} total`);
-    if (section.records.length) drawRecordTable(section.records);
+    if (section.records.length) {
+      if (name === 'income-expense' && section.title === 'Report records') drawIncomeExpenseTable(section.records);
+      else drawRecordTable(section.records);
+    }
     if (section.total > section.records.length) {
       ensureSpace(20);
       doc.fillColor('#64748b').font('Helvetica-Oblique').fontSize(8).text(`Showing ${section.records.length} of ${section.total} records to keep this report concise.`, 38, doc.y);

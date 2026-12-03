@@ -236,8 +236,8 @@ const createResident = async (data, profilePicture, assignedBy) => {
     return resident;
 };
 
-const listResidentRoleUsers = async (societyId) => {
-    return residentRepository.listResidentRoleUsers({ societyId });
+const listResidentRoleUsers = async (societyId, residentId = null) => {
+    return residentRepository.listResidentRoleUsers({ societyId, residentId });
 };
 
 
@@ -328,6 +328,14 @@ const updateResident = async (
         throw new Error(errors.join(", "));
     }
 
+    const accountToLink = data.userId && data.userId !== resident.userId ? data.userId : null;
+    if (accountToLink) {
+        const eligibleAccounts = await residentRepository.listResidentRoleUsers({ societyId, userId: accountToLink, residentId: resident.id });
+        if (!eligibleAccounts.length) {
+            throw new Error("Select an active, unlinked Resident account from this society");
+        }
+    }
+
     const nextRole = data.role || resident.role;
     const nextFamilyOwnerId = data.familyOwnerId !== undefined ? data.familyOwnerId : resident.familyOwnerId;
     if (nextRole === "FAMILY_MEMBER") {
@@ -390,10 +398,11 @@ const updateResident = async (
     // A linked resident's email is also their login identifier. Keep the
     // account and resident record aligned, and prevent changing it to another
     // account's email address.
-    if (resident.userId && data.email && data.email !== resident.email) {
+    const linkedAccountId = accountToLink || resident.userId;
+    if (linkedAccountId && data.email && data.email !== resident.email) {
         const existingAccount = await sequelize.query(
             "SELECT id FROM users WHERE lower(email) = lower(:email) AND id <> :userId LIMIT 1",
-            { replacements: { email: data.email.trim(), userId: resident.userId }, type: QueryTypes.SELECT }
+            { replacements: { email: data.email.trim(), userId: linkedAccountId }, type: QueryTypes.SELECT }
         );
         if (existingAccount.length) {
             throw new Error("An account already uses this email. Enter a different email address.");
@@ -448,15 +457,17 @@ const updateResident = async (
         return String(before ?? "") !== String(after ?? "");
     }).map(([, label]) => label);
     if (profilePhoto) changedResidentFields.push("profile picture");
-    let notificationUserIdForEvent = resident.userId;
+    if (accountToLink) changedResidentFields.push("app account link");
+    let notificationUserIdForEvent = accountToLink || resident.userId;
     try {
         const updated = await sequelize.transaction(async (transaction) => {
             const savedResident = await residentRepository.update(
                 resident,
-                { ...data, ...(profilePhoto ? { profilePhoto } : {}) },
+                { ...data, ...(accountToLink ? { userId: accountToLink } : {}), ...(profilePhoto ? { profilePhoto } : {}) },
                 { transaction }
             );
-            if (resident.userId) {
+            const accountUserId = accountToLink || resident.userId;
+            if (accountUserId) {
                 await sequelize.query(
                     `UPDATE users SET
                        email = COALESCE(:email, email),
@@ -471,16 +482,16 @@ const updateResident = async (
                             mobile: data.mobile === undefined ? null : data.mobile,
                             firstName: data.firstName === undefined ? null : data.firstName,
                             lastName: data.lastName === undefined ? null : data.lastName,
-                            userId: resident.userId
+                            userId: accountUserId
                         },
                         transaction
                     }
                 );
             }
-            if (profilePhoto && resident.userId) {
+            if (profilePhoto && accountUserId) {
                 await sequelize.query(
                     "UPDATE users SET profile_picture_url = :profilePhoto, updated_at = now() WHERE id = :userId",
-                    { replacements: { profilePhoto, userId: resident.userId }, transaction }
+                    { replacements: { profilePhoto, userId: accountUserId }, transaction }
                 );
             }
             if (changedResidentFields.length > 0) {

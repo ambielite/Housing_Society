@@ -15,11 +15,14 @@ const choices = {
     secrecy: ["SECRET", "OPEN"],
     candidateApprovalRequired: ["true", "false"],
     identityVerificationRequired: ["true", "false"],
-    otpRequired: ["true", "false"]
+    otpRequired: ["true", "false"],
+    isPropertyListing: ["true", "false"], propertyType: ["FLAT", "APARTMENT", "SHOP", "OFFICE", "OTHER"],
+    furnishingStatus: ["UNFURNISHED", "SEMI_FURNISHED", "FULLY_FURNISHED"],
+    ownerAuthorizationStatus: ["PENDING", "VERIFIED", "REJECTED"], contactPreference: ["IN_APP", "PHONE", "EMAIL"]
 };
 
 const labels = {
-    societyId: "Society", sellerId: "Seller", residentId: "Resident", userId: "Resident",
+    societyId: "Society", sellerId: "Owner / authorized agent", residentId: "Resident", userId: "Resident",
     forumId: "Forum", meetingId: "Meeting", agendaId: "Agenda item", assignedTo: "Assigned to",
     governanceType: "Meeting type", meetingType: "Meeting type", ruleName: "Rule name", ruleCode: "Rule code",
     attendanceStatus: "Attendance status", agendaOrder: "Agenda order", isFree: "Free event",
@@ -27,7 +30,10 @@ const labels = {
     startAt: "Starts at", endAt: "Ends at", registrationStartAt: "Registration opens", registrationEndAt: "Registration closes", teamName: "Team name", ticketPrice: "Ticket price", totalTickets: "Tickets",
     guestCount: "Guests", quorumRequired: "Required quorum", financialYear: "Financial year",
     isActive: "Active", votingType: "Voting type", ballotType: "Ballot type",
-    secrecy: "Ballot secrecy",
+    secrecy: "Ballot secrecy", isPropertyListing: "Property listing", propertyType: "Property type", bhk: "BHK configuration",
+    carpetArea: "Carpet area (sq. ft.)", furnishingStatus: "Furnishing status", monthlyRent: "Monthly rent", salePrice: "Asking sale price",
+    securityDeposit: "Security deposit", availabilityDate: "Available from", ownerAuthorizationStatus: "Owner authorization",
+    contactPreference: "Contact preference", towerName: "Tower / building", unitNumber: "Flat / unit number", images: "Property photo URLs (comma or line separated)", amenities: "Amenities (comma or line separated)", additionalTerms: "Additional terms",
     governanceMeetingId: "AGM / SGM record",
     legalBasis: "Applicable law / bylaw reference", eligibilityRules: "Eligibility rules (JSON)",
     candidateApprovalRequired: "Require candidate approval", identityVerificationRequired: "Require identity verification", otpRequired: "Require OTP verification"
@@ -60,6 +66,7 @@ function optionsFor(field, resource, options) {
     if (field === "ruleType") return choices.ruleType;
     if (["votingType", "ballotType", "secrecy"].includes(field)) return choices[field];
     if (["isFree", "isNegotiable", "isActive", "discussionRequired", "decisionRequired", "candidateApprovalRequired", "identityVerificationRequired", "otpRequired"].includes(field)) return ["true", "false"];
+    if (choices[field]) return choices[field];
     return null;
 }
 
@@ -77,13 +84,13 @@ function optionLabel(field, item) {
 }
 
 export default function CommunityRecordForm({ resource, fields, value = {}, options = {}, onChange, onSocietyChange }) {
-    const inputType = (field) => field === "description" || field === "content" || field === "summary" || field === "discussionSummary" || field === "configuration" || field === "eligibilityRules" || field === "legalBasis" ? "textarea" : /At$/.test(field) ? "datetime-local" : /Date$/.test(field) ? "date" : /price|capacity|quorum|order|tickets|guestCount|noticePeriod/i.test(field) ? "number" : field === "contactEmail" ? "email" : field === "contactPhone" ? "tel" : "text";
+    const inputType = (field) => field === "description" || field === "content" || field === "summary" || field === "discussionSummary" || field === "configuration" || field === "eligibilityRules" || field === "legalBasis" || field === "images" || field === "amenities" || field === "additionalTerms" ? "textarea" : /At$/.test(field) ? "datetime-local" : /Date$/.test(field) ? "date" : /price|capacity|quorum|order|tickets|guestCount|noticePeriod|rent|deposit|area/i.test(field) ? "number" : field === "contactEmail" ? "email" : field === "contactPhone" ? "tel" : "text";
     const setValue = (field, nextValue) => onChange((current) => ({ ...current, [field]: nextValue }));
     return <div className="security-form-grid community-form-grid">
         {fields.map((field) => {
             const label = labels[field] || titleCase(field);
             const selectOptions = optionsFor(field, resource, options);
-            const isOptional = ["capacity", "ticketPrice", "registrationStartAt", "registrationEndAt", "contactPhone", "contactEmail", "agendaId", "effectiveFrom", "effectiveTo", "discussionSummary", "venue", "meetingLink", "noticeDate", "noticePeriodDays", "financialYear", "quorumRequired", "chairmanId", "secretaryId", "isNegotiable", "isFree", "isActive", "governanceMeetingId", "legalBasis", "eligibilityRules", "candidateApprovalRequired", "identityVerificationRequired", "otpRequired"].includes(field)
+            const isOptional = ["capacity", "ticketPrice", "registrationStartAt", "registrationEndAt", "contactPhone", "contactEmail", "agendaId", "effectiveFrom", "effectiveTo", "discussionSummary", "venue", "meetingLink", "noticeDate", "noticePeriodDays", "financialYear", "quorumRequired", "chairmanId", "secretaryId", "isNegotiable", "isFree", "isActive", "governanceMeetingId", "legalBasis", "eligibilityRules", "candidateApprovalRequired", "identityVerificationRequired", "otpRequired", "isPropertyListing", "propertyType", "towerName", "unitNumber", "bhk", "carpetArea", "furnishingStatus", "monthlyRent", "salePrice", "securityDeposit", "availabilityDate", "ownerAuthorizationStatus", "contactPreference", "images", "amenities", "additionalTerms"].includes(field)
                 || (field === "description" && !["classifieds", "events"].includes(resource))
                 || (field === "endAt" && resource !== "events")
                 || (field === "category" && !["classifieds", "events"].includes(resource));
@@ -97,7 +104,7 @@ export default function CommunityRecordForm({ resource, fields, value = {}, opti
             }
             const type = inputType(field);
                 const eventDateField = resource === "events" && ["startAt", "endAt", "registrationStartAt", "registrationEndAt"].includes(field);
-                return <label key={field}>{label}{type === "textarea" ? <textarea rows={field === "configuration" || field === "eligibilityRules" ? 4 : 3} required={!isOptional} value={value[field] ?? (["configuration", "eligibilityRules"].includes(field) ? "{}" : "")} onChange={(event) => setValue(field, event.target.value)} placeholder={field === "configuration" || field === "eligibilityRules" ? '{"excludeTenants": true}' : ""}/> : <input type={type} min={eventDateField ? localDateTime(new Date()) : type === "number" ? 0 : undefined} step={field === "price" || field === "ticketPrice" ? "0.01" : undefined} required={!isOptional} value={value[field] ?? ""} onChange={(event) => setValue(field, event.target.value)}/>}</label>;
+                return <label key={field}>{label}{type === "textarea" ? <textarea rows={field === "configuration" || field === "eligibilityRules" ? 4 : 3} required={!isOptional} value={value[field] ?? (["configuration", "eligibilityRules"].includes(field) ? "{}" : "")} onChange={(event) => setValue(field, event.target.value)} placeholder={field === "configuration" || field === "eligibilityRules" ? '{"excludeTenants": true}' : ""}/> : <input type={type} min={eventDateField ? localDateTime(new Date()) : type === "number" ? 0 : undefined} step={field === "price" || field === "ticketPrice" || /rent|price|deposit|area/i.test(field) ? "0.01" : undefined} required={!isOptional} value={value[field] ?? ""} onChange={(event) => setValue(field, event.target.value)}/>}</label>;
         })}
     </div>;
 }

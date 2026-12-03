@@ -146,8 +146,8 @@ const listForResident = async (user) => {
        LEFT JOIN bulk_purchase_responses response ON response.poll_id = poll.id
        LEFT JOIN bulk_purchase_responses mine ON mine.poll_id = poll.id AND mine.user_id = $2
       WHERE poll.society_id = $1
-        AND poll.status <> 'CANCELLED'
-        AND (poll.status <> 'PUBLISHED' OR poll.voting_ends_at > now())
+        AND poll.status = 'PUBLISHED'
+        AND poll.voting_ends_at > now()
       GROUP BY poll.id, mine.choice, mine.opinion
       ORDER BY CASE WHEN poll.status = 'PUBLISHED' AND poll.voting_starts_at <= now() AND poll.voting_ends_at > now() THEN 0 ELSE 1 END,
                poll.voting_starts_at ASC`,

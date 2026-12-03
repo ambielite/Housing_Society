@@ -115,6 +115,7 @@ const authenticate = asyncHandler(async (req, res, next) => {
   req.user = {
     id: user.id,
     email: user.email,
+    phone: user.phone,
     firstName: user.first_name,
     lastName: user.last_name,
     status: user.status,

@@ -17,8 +17,10 @@ const resolveResident = async (user, { allowEmailFallback = true } = {}) => {
   }
   if (linked.rows.length === 1) return linked.rows[0];
 
-  if (!allowEmailFallback || !user.email) return null;
-  const emailMatches = await query(
+  if (!allowEmailFallback) return null;
+  const normalizedPhone = String(user.phone || '').replace(/\D/g, '');
+  const phoneSuffix = normalizedPhone.length >= 10 ? normalizedPhone.slice(-10) : '';
+  const emailMatches = user.email ? await query(
     `SELECT id, display_name, profile_photo, email, mobile, alternate_mobile,
             to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth, role, status
        FROM residents
@@ -26,11 +28,30 @@ const resolveResident = async (user, { allowEmailFallback = true } = {}) => {
         AND lower(email) = lower($2)
       ORDER BY id ASC`,
     [user.societyId, user.email],
-  );
-  if (emailMatches.rows.length > 1) {
-    throw new ApiError(409, 'Multiple active Resident profiles match this account email');
+  ) : { rows: [] };
+  const phoneMatches = phoneSuffix ? await query(
+    `SELECT id, display_name, profile_photo, email, mobile, alternate_mobile,
+            to_char(date_of_birth, 'YYYY-MM-DD') AS date_of_birth, role, status
+       FROM residents
+      WHERE society_id = $1 AND user_id IS NULL AND status = 'ACTIVE'
+        AND (
+          right(regexp_replace(COALESCE(mobile, ''), '\\D', '', 'g'), 10) = $2
+          OR right(regexp_replace(COALESCE(alternate_mobile, ''), '\\D', '', 'g'), 10) = $2
+        )
+      ORDER BY id ASC`,
+    [user.societyId, phoneSuffix],
+  ) : { rows: [] };
+  if (emailMatches.rows.length > 1 || phoneMatches.rows.length > 1) {
+    throw new ApiError(409, 'Multiple active Resident profiles match this account. Ask the administrator to link the correct profile.');
   }
-  return emailMatches.rows[0] || null;
+  const emailMatch = emailMatches.rows[0] || null;
+  const phoneMatch = phoneMatches.rows[0] || null;
+  if (emailMatch && phoneMatch && emailMatch.id !== phoneMatch.id) {
+    throw new ApiError(409, 'The email and phone on this account point to different Resident profiles. Ask the administrator to correct the profile details.');
+  }
+  const matchedResident = emailMatch || phoneMatch;
+  if (matchedResident) return matchedResident;
+  return null;
 };
 
 const listEligibleUnits = async (societyId, residentId) => {

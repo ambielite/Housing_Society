@@ -83,6 +83,25 @@ const CommunityClassified = sequelize.define(
             defaultValue: []
         },
 
+        isPropertyListing: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: "is_property_listing" },
+        propertyType: { type: DataTypes.STRING(24), allowNull: true, field: "property_type" },
+        towerId: { type: DataTypes.UUID, allowNull: true, field: "tower_id" },
+        unitId: { type: DataTypes.UUID, allowNull: true, field: "unit_id" },
+        towerName: { type: DataTypes.STRING(160), allowNull: true, field: "tower_name" },
+        unitNumber: { type: DataTypes.STRING(80), allowNull: true, field: "unit_number" },
+        bhk: { type: DataTypes.STRING(20), allowNull: true },
+        carpetArea: { type: DataTypes.DECIMAL(12, 2), allowNull: true, field: "carpet_area" },
+        furnishingStatus: { type: DataTypes.STRING(24), allowNull: true, field: "furnishing_status" },
+        monthlyRent: { type: DataTypes.DECIMAL(12, 2), allowNull: true, field: "monthly_rent" },
+        salePrice: { type: DataTypes.DECIMAL(12, 2), allowNull: true, field: "sale_price" },
+        securityDeposit: { type: DataTypes.DECIMAL(12, 2), allowNull: true, field: "security_deposit" },
+        availabilityDate: { type: DataTypes.DATEONLY, allowNull: true, field: "availability_date" },
+        ownerAuthorizationStatus: { type: DataTypes.STRING(24), allowNull: false, defaultValue: "PENDING", field: "owner_authorization_status" },
+        contactPreference: { type: DataTypes.STRING(24), allowNull: false, defaultValue: "IN_APP", field: "contact_preference" },
+        amenities: { type: DataTypes.ARRAY(DataTypes.TEXT), allowNull: false, defaultValue: [] },
+        additionalTerms: { type: DataTypes.TEXT, allowNull: true, field: "additional_terms" },
+        moderationUpdatedAt: { type: DataTypes.DATE, allowNull: true, field: "moderation_updated_at" },
+
         status: {
             type: DataTypes.ENUM(
                 "DRAFT",
@@ -90,6 +109,10 @@ const CommunityClassified = sequelize.define(
                 "APPROVED",
                 "REJECTED",
                 "PUBLISHED",
+                "NEEDS_CORRECTION",
+                "PAUSED",
+                "RENTED",
+                "WITHDRAWN",
                 "SOLD",
                 "EXPIRED",
                 "REMOVED"
@@ -139,6 +162,8 @@ const CommunityClassified = sequelize.define(
             allowNull: true,
             field: "sold_at"
         },
+
+        rentedAt: { type: DataTypes.DATE, allowNull: true, field: "rented_at" },
 
         removedAt: {
             type: DataTypes.DATE,

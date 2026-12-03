@@ -71,6 +71,8 @@ router.post(
     controller.expireClassified
 );
 
+router.post("/:id/property-status/:status", controller.propertyStatus);
+
 
 router.delete(
     "/:id",

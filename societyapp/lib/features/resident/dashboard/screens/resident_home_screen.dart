@@ -23,6 +23,7 @@ import '../../visitors/data/resident_visitors_api.dart';
 import '../../visitors/screens/resident_visitors_screen.dart';
 import '../../../staff/screens/domestic_helpers_screen.dart';
 import '../../../insurance_offers/screens/insurance_offers_screen.dart';
+import '../../community/screens/resident_community_screen.dart';
 import '../data/resident_dashboard_api.dart';
 import '../../profile/screens/resident_profile_screen.dart';
 import '../../widgets/resident_back_button.dart';
@@ -42,6 +43,7 @@ enum _ResidentSection {
   visitors,
   complaints,
   insuranceOffers,
+  community,
   profile,
 }
 
@@ -73,7 +75,6 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
   Duration _residentEventsRetryDelay = const Duration(seconds: 2);
   bool _hadResidentEventsConnection = false;
   bool _refreshingDashboard = false;
-  bool _refreshingResidentProfile = false;
   bool _dashboardRefreshQueued = false;
   bool _refreshingComplaints = false;
   bool _refreshingVisitorRequests = false;
@@ -208,7 +209,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
               try {
                 final event = jsonDecode(line.substring(5).trim());
                 if (event is Map && event['type'] == 'resident-updated') {
-                  unawaited(_refreshResidentProfile().catchError((_) {}));
+                  unawaited(_refreshDashboard().catchError((_) {}));
                   unawaited(_refreshNotifications());
                 } else if (event is Map &&
                     (event['type'] == 'notice-published' ||
@@ -281,33 +282,6 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
         _dashboardRefreshQueued = false;
         unawaited(_refreshDashboard().catchError((_) {}));
       }
-    }
-  }
-
-  Future<void> _refreshResidentProfile() async {
-    if (_refreshingResidentProfile) return;
-    _refreshingResidentProfile = true;
-    try {
-      final profile = await ResidentDashboardApi.loadResidentProfile(
-        widget.user.accessToken,
-      );
-      if (!mounted || profile == null) return;
-      final current = _dashboardData ?? await _dashboardFuture;
-      if (!mounted) return;
-      final refreshed = current.copyWith(
-        residentName: profile.name,
-        residentPhotoUrl: profile.photoUrl,
-        residentProfile: profile,
-      );
-      setState(() {
-        _dashboardData = refreshed;
-        _dashboardFuture = Future.value(refreshed);
-        if (profile.name?.trim().isNotEmpty == true) {
-          _updatedResidentName = profile.name!.trim();
-        }
-      });
-    } finally {
-      _refreshingResidentProfile = false;
     }
   }
 
@@ -1716,10 +1690,10 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
       _activeSection = section;
       _selectedTab = tab;
     });
-    // Fetch only the profile resource on entry; the dashboard's other data
-    // does not need to be reloaded to show updated resident details.
+    // Refresh the resident's unit context as well: administrators can update
+    // ownership assignments while this app session is open.
     if (section == _ResidentSection.profile) {
-      unawaited(_refreshResidentProfile().catchError((_) {}));
+      unawaited(_refreshDashboard().catchError((_) {}));
     }
   }
 
@@ -1792,6 +1766,10 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
                     onBack: _handleBack,
                   ),
                   _ResidentSection.insuranceOffers => InsuranceOffersScreen(
+                    accessToken: widget.user.accessToken,
+                    onBack: _handleBack,
+                  ),
+                  _ResidentSection.community => ResidentCommunityScreen(
                     accessToken: widget.user.accessToken,
                     onBack: _handleBack,
                   ),
@@ -3532,6 +3510,13 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           onTap: _openInsuranceOffers,
         ),
         _action(
+          Icons.people_alt_outlined,
+          'Community',
+          const Color(0xFFE4F7F1),
+          const Color(0xFF229B78),
+          onTap: _openCommunity,
+        ),
+        _action(
           Icons.notifications_active_outlined,
           'Notifications',
           const Color(0xFFEAF0FF),
@@ -3617,6 +3602,10 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
 
   void _openInsuranceOffers() {
     _navigateTo(_ResidentSection.insuranceOffers, 0);
+  }
+
+  void _openCommunity() {
+    _navigateTo(_ResidentSection.community, 0);
   }
 
   void _openDomesticHelpers() {

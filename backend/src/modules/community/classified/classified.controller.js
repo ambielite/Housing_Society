@@ -103,7 +103,8 @@ const submitForApproval = async (req, res) => {
 
         const classified =
             await service.submitForApproval(
-                req.params.id
+                req.params.id,
+                req.user?.id
             );
 
         res.status(200).json({
@@ -180,7 +181,8 @@ const publishClassified = async (req, res) => {
 
         const classified =
             await service.publishClassified(
-                req.params.id
+                req.params.id,
+                req.user?.id
             );
 
         res.status(200).json({
@@ -205,7 +207,8 @@ const markAsSold = async (req, res) => {
 
         const classified =
             await service.markAsSold(
-                req.params.id
+                req.params.id,
+                req.user?.id
             );
 
         res.status(200).json({
@@ -230,7 +233,8 @@ const removeClassified = async (req, res) => {
 
         const classified =
             await service.removeClassified(
-                req.params.id
+                req.params.id,
+                req.user?.id
             );
 
         res.status(200).json({
@@ -255,7 +259,8 @@ const expireClassified = async (req, res) => {
 
         const classified =
             await service.expireClassified(
-                req.params.id
+                req.params.id,
+                req.user?.id
             );
 
         res.status(200).json({
@@ -296,6 +301,13 @@ const deleteClassified = async (req, res) => {
     }
 };
 
+const propertyStatus = async (req,res) => {
+    try {
+        const classified = await service.updatePropertyStatus(req.params.id, req.params.status, req.body?.moderationNote, req.user?.id);
+        res.status(200).json({ success:true, message:`Property listing updated to ${req.params.status}`, data:classified });
+    } catch (error) { res.status(400).json({ success:false,message:error.message }); }
+};
+
 
 module.exports = {
     createClassified,
@@ -309,5 +321,6 @@ module.exports = {
     markAsSold,
     removeClassified,
     expireClassified,
-    deleteClassified
+    deleteClassified,
+    propertyStatus
 };

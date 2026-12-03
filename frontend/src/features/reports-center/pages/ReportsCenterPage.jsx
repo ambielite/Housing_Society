@@ -79,6 +79,9 @@ const LABELS = {
   totalValue: 'Contract value', expiringSoon: 'Expiring soon', totalPoValue: 'PO value', totalInvoiced: 'Invoiced',
   totalBookings: 'Bookings', cancellationRate: 'Cancellation rate', totalMeters: 'Total meters', totalConsumption: 'Consumption',
   totalAmount: 'Total amount',
+  transactionCount: 'Transactions', incomeSource: 'Income source', residentName: 'Resident',
+  flat: 'Flat / unit', paymentReference: 'Payment reference', paymentMethod: 'Payment method',
+  incomeAmount: 'Income amount', expenseAmount: 'Expense amount',
   totalActivities: 'Total activities', registeredFamilies: 'Registered families',
   participatingChildren: 'Participating children', totalAdvertisements: 'Total advertisements',
   activeAdvertisements: 'Active advertisements', scheduledAdvertisements: 'Scheduled advertisements',
@@ -172,11 +175,15 @@ function ReportTable({ title, rows, reportKey }) {
       if (!order.has(key)) order.set(key, order.size);
       counts.set(key, (counts.get(key) || 0) + 1);
     }));
+    if (reportKey === 'income-expense') {
+      const preferred = ['transactionDate', 'transactionType', 'incomeSource', 'residentName', 'flat', 'paymentReference', 'paymentMethod', 'description', 'incomeAmount', 'expenseAmount', 'status'];
+      return preferred.filter((key) => displayRows.some((row) => visibleScalar([key, row[key]])));
+    }
     return [...counts.keys()]
       .sort((a, b) => counts.get(b) - counts.get(a) || order.get(a) - order.get(b))
       .slice(0, 8)
       .sort((a, b) => a === 'employeeNameAndCode' ? -1 : b === 'employeeNameAndCode' ? 1 : 0);
-  }, [displayRows]);
+  }, [displayRows, reportKey]);
   if (!rows.length || !columns.length) return null;
   return (
     <section className="rc-data-section">

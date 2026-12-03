@@ -12,10 +12,10 @@ const toRequestBody = (data) => {
 
 const residentApi = {
 
-    getResidentRoleUsers: async (societyId) => {
+    getResidentRoleUsers: async (societyId, residentId) => {
         const response = await axiosClient.get(
             "/residents/eligible-users",
-            { params: { societyId }, headers: { "x-society-id": societyId } }
+            { params: { societyId, ...(residentId ? { residentId } : {}) }, headers: { "x-society-id": societyId } }
         );
 
         return response.data;

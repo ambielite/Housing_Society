@@ -12,6 +12,13 @@ const text = (value, max, label, required = false) => {
   if (result.length > max) throw new ApiError(400, `${label} must be ${max} characters or fewer`);
   return result || null;
 };
+const businessPhone = (value) => {
+  const phone = text(value, 32, 'Business phone');
+  if (phone && !/^\d{10}$/.test(phone)) {
+    throw new ApiError(400, 'Business phone must contain exactly 10 digits');
+  }
+  return phone;
+};
 const date = (value, label) => {
   const result = new Date(value);
   if (!value || Number.isNaN(result.getTime())) throw new ApiError(400, `Enter a valid ${label}`);
@@ -57,7 +64,7 @@ const createPartner = async (user, input) => {
         created_by, created_at, updated_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'PENDING',true,$10,$11,$12,now(),now()) RETURNING *`,
     [societyId, name, partnerType, text(input.contactPersonName, 160, 'Contact name'), email,
-      text(input.officialPhone, 32, 'Business phone'), website, logo, categories,
+      businessPhone(input.officialPhone), website, logo, categories,
       text(input.disclosureText, 3000, 'Partnership disclosure') || '',
       text(input.commissionDisclosure, 2000, 'Commission disclosure'), user.id],
   );
@@ -87,7 +94,7 @@ const updatePartner = async (user, id, input) => {
      WHERE id=$1 AND society_id=$2 RETURNING *`,
     [id, societyId, name, type, text(input.contactPersonName ?? old.contact_person_name, 160, 'Contact name'),
       email,
-      text(input.officialPhone ?? old.official_phone, 32, 'Business phone'),
+      businessPhone(input.officialPhone ?? old.official_phone),
       website, logo, categories, verification,
       input.isActive == null ? old.is_active : Boolean(input.isActive),
       text(input.disclosureText ?? old.disclosure_text, 3000, 'Partnership disclosure') || '',

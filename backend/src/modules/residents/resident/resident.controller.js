@@ -33,7 +33,7 @@ const createResident = async (req, res) => {
 
 const listResidentRoleUsers = async (req, res) => {
     try {
-        const users = await residentService.listResidentRoleUsers(req.query.societyId);
+        const users = await residentService.listResidentRoleUsers(req.query.societyId, req.query.residentId || null);
         return res.status(200).json({ success: true, count: users.length, data: users });
     } catch (error) {
         return res.status(500).json({ success: false, message: error.message });

@@ -1,0 +1,18 @@
+const ApiResponse = require('../../../common/ApiResponse');
+const service = require('./property.service');
+const ownedUnits = async (req,res) => ApiResponse.success(res,await service.listOwnedUnits(req.user),'Your owned flats loaded');
+const createResidentProperty = async (req,res) => ApiResponse.success(res,await service.createResidentProperty(req.user,req.body),'Property submitted for admin approval',201);
+const myProperties = async (req,res) => ApiResponse.success(res,await service.listMyProperties(req.user),'Your property listings loaded');
+const properties = async (req,res) => ApiResponse.success(res,await service.listPublicProperties(req.user,req.query),'Property listings loaded');
+const property = async (req,res) => ApiResponse.success(res,await service.getPublicProperty(req.user,req.params.id),'Property listing loaded');
+const submitInquiry = async (req,res) => ApiResponse.success(res,await service.submitInquiry(req.user,req.params.id,req.body),'Property inquiry submitted',201);
+const myInquiries = async (req,res) => ApiResponse.success(res,await service.listMyInquiries(req.user),'Your property inquiries loaded');
+const cancelInquiry = async (req,res) => ApiResponse.success(res,await service.cancelInquiry(req.user,req.params.id),'Property inquiry cancelled');
+const reportProperty = async (req,res) => ApiResponse.success(res,await service.reportProperty(req.user,req.params.id,req.body),'Listing report submitted',201);
+const leads = async (req,res) => ApiResponse.success(res,await service.listLeads(req.user,req.query),'Property inquiries loaded');
+const reports = async (req,res) => ApiResponse.success(res,await service.listPropertyReports(req.user,req.query),'Property listing reports loaded');
+const reviewReport = async (req,res) => ApiResponse.success(res,await service.reviewPropertyReport(req.user,req.params.id,req.body.status),'Property listing report reviewed');
+const listingHistory = async (req,res) => ApiResponse.success(res,await service.listingHistory(req.user,req.params.id),'Property listing history loaded');
+const leadHistory = async (req,res) => ApiResponse.success(res,await service.inquiryHistory(req.user,req.params.id),'Inquiry history loaded');
+const updateLead = async (req,res) => ApiResponse.success(res,await service.updateInquiry(req.user,req.params.id,req.body),'Property inquiry updated');
+module.exports = { ownedUnits,createResidentProperty,myProperties,properties,property,submitInquiry,myInquiries,cancelInquiry,reportProperty,leads,reports,reviewReport,listingHistory,leadHistory,updateLead };

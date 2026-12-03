@@ -133,6 +133,10 @@ const validateUpdateResident = (data) => {
 
     const errors = [];
 
+    if (data.userId && !validateUUID(data.userId)) {
+        errors.push("Invalid userId");
+    }
+
     if (data.dateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(data.dateOfBirth)) errors.push("dateOfBirth must be a valid date");
 
     if (

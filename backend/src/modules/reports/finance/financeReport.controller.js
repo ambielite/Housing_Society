@@ -25,7 +25,13 @@ const getFinanceDashboard = async (
                     req.query.fromDate,
 
                 toDate:
-                    req.query.toDate
+                    req.query.toDate,
+
+                includeRows:
+                    req.query.includeRows === "true",
+
+                limit:
+                    Number(req.query.limit) || 500
 
             });
 

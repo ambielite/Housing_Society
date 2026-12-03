@@ -221,13 +221,13 @@ const ResidentForm = ({ resident, residents = [], onClose, onSuccess }) => {
     useEffect(() => {
         let isMounted = true;
         setResidentRoleUsers([]);
-        if (resident || !values.societyId) {
+        if (!values.societyId) {
             setLoadingResidentRoleUsers(false);
             return () => { isMounted = false; };
         }
 
         setLoadingResidentRoleUsers(true);
-        residentApi.getResidentRoleUsers(values.societyId)
+        residentApi.getResidentRoleUsers(values.societyId, resident?.id)
             .then((response) => {
                 if (!isMounted) return;
                 const users = rowsFrom(response);
@@ -242,7 +242,7 @@ const ResidentForm = ({ resident, residents = [], onClose, onSuccess }) => {
             });
 
         return () => { isMounted = false; };
-    }, [resident, values.societyId]);
+    }, [resident?.id, values.societyId]);
 
     const selectResidentAccount = (event) => {
         const userId = event.target.value;
@@ -329,7 +329,7 @@ const ResidentForm = ({ resident, residents = [], onClose, onSuccess }) => {
             remarks: values.remarks.trim() || null
         };
         if (resident) {
-            delete payload.userId;
+            if (values.userId === resident.userId) delete payload.userId;
             delete payload.accountPassword;
             delete payload.status;
         } else if (accountMode === "new") {
@@ -417,6 +417,14 @@ const ResidentForm = ({ resident, residents = [], onClose, onSuccess }) => {
                                     </select>
                                 )}
                             </div>
+                            {resident && <div className="form-group form-group-full">
+                                <label htmlFor="resident-user-account">Resident app login account<span className="required">*</span></label>
+                                <select id="resident-user-account" name="userId" value={values.userId} onChange={selectResidentAccount} required disabled={loadingResidentRoleUsers || residentRoleUsers.length === 0}>
+                                    <option value="">{loadingResidentRoleUsers ? "Loading Resident accounts…" : residentRoleUsers.length ? "Select the account used by this resident" : "No eligible Resident accounts found"}</option>
+                                    {residentRoleUsers.map((user) => <option key={user.id} value={user.id}>{[user.first_name, user.last_name].filter(Boolean).join(" ") || user.email} — {user.email}{user.phone ? ` · ${user.phone}` : ""}</option>)}
+                                </select>
+                                <small className="field-hint">Select the login this resident uses in the app. Check the name, email and mobile; this account link controls which assigned flat appears in Community.</small>
+                            </div>}
                             {!resident && <div className="form-group form-group-full">
                                 <label htmlFor="resident-account-mode">Login account setup<span className="required">*</span></label>
                                 <select id="resident-account-mode" value={accountMode} onChange={changeAccountMode} disabled={!values.societyId || loadingResidentRoleUsers}>
@@ -429,7 +437,7 @@ const ResidentForm = ({ resident, residents = [], onClose, onSuccess }) => {
                                         <option value="">{!values.societyId ? "Select a society first" : loadingResidentRoleUsers ? "Loading resident accounts…" : residentRoleUsers.length ? "Select a Resident role user" : "No eligible Resident users found"}</option>
                                         {residentRoleUsers.map((user) => <option key={user.id} value={user.id}>{[user.first_name, user.last_name].filter(Boolean).join(" ") || user.email} — {user.email}</option>)}
                                     </select>
-                                    <small className="field-hint">Only active accounts assigned the Resident role, and no other role in this society, are available.</small>
+                                    <small className="field-hint">Only active accounts with the Resident role in this society and no existing resident link are available.</small>
                                 </> : <>
                                     <label htmlFor="resident-account-password">Initial login password<span className="required">*</span></label>
                                     <div className="resident-password-input">
@@ -540,7 +548,7 @@ const ResidentForm = ({ resident, residents = [], onClose, onSuccess }) => {
 
                 <footer className="society-form-footer">
                     <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>
-                    <button type="submit" className="btn-primary" disabled={saving || loadingSocieties || (!resident && (societies.length === 0 || (accountMode === "existing" && (loadingResidentRoleUsers || !values.userId)) || (accountMode === "new" && !accountPassword)))}>{saving ? "Saving…" : resident ? "Save changes" : "Add resident"}</button>
+                    <button type="submit" className="btn-primary" disabled={saving || loadingSocieties || (resident && (loadingResidentRoleUsers || !values.userId)) || (!resident && (societies.length === 0 || (accountMode === "existing" && (loadingResidentRoleUsers || !values.userId)) || (accountMode === "new" && !accountPassword)))}>{saving ? "Saving…" : resident ? "Save changes" : "Add resident"}</button>
                 </footer>
             </form>
         </section>
