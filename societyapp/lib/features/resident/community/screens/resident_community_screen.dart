@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,10 +11,12 @@ class ResidentCommunityScreen extends StatefulWidget {
     super.key,
     required this.accessToken,
     required this.onBack,
+    this.refreshVersion = 0,
   });
 
   final String accessToken;
   final VoidCallback onBack;
+  final int refreshVersion;
 
   @override
   State<ResidentCommunityScreen> createState() =>
@@ -70,6 +74,14 @@ class _ResidentCommunityScreenState extends State<ResidentCommunityScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant ResidentCommunityScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshVersion != oldWidget.refreshVersion) {
+      unawaited(_load());
+    }
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
@@ -113,6 +125,21 @@ class _ResidentCommunityScreenState extends State<ResidentCommunityScreen> {
   String _value(Map<String, dynamic> data, String key, [String fallback = '']) {
     final value = data[key]?.toString().trim();
     return value == null || value.isEmpty ? fallback : value;
+  }
+
+  Map<String, dynamic>? _activeRentListingFor(String? unitId) {
+    if (unitId == null) return null;
+    for (final listing in _myProperties) {
+      final category = _value(listing, 'category').toUpperCase();
+      final status = _value(listing, 'status').toUpperCase();
+      if (listing['unit_id']?.toString() == unitId &&
+          category == 'FOR_RENT' &&
+          status != 'REJECTED' &&
+          status != 'WITHDRAWN') {
+        return listing;
+      }
+    }
+    return null;
   }
 
   String _money(Object? raw) {
@@ -167,13 +194,6 @@ class _ResidentCommunityScreenState extends State<ResidentCommunityScreen> {
         onPressed: widget.onBack,
         icon: const Icon(Icons.arrow_back_rounded),
       ),
-      actions: [
-        IconButton(
-          onPressed: _load,
-          icon: const Icon(Icons.refresh_rounded),
-          tooltip: 'Refresh',
-        ),
-      ],
     ),
     body: Column(
       children: [
@@ -281,6 +301,8 @@ class _ResidentCommunityScreenState extends State<ResidentCommunityScreen> {
       (unit) => unit['unit_id']?.toString() == _selectedUnitId,
       orElse: () => <String, dynamic>{},
     );
+    final existingRental = _activeRentListingFor(_selectedUnitId);
+    final rentListingBlocked = _listingType == 'RENT' && existingRental != null;
     return Card(
       color: Colors.white,
       elevation: 0,
@@ -325,6 +347,22 @@ class _ResidentCommunityScreenState extends State<ResidentCommunityScreen> {
                 _areaController.text = unit['carpet_area']?.toString() ?? '';
               }),
             ),
+            if (rentListingBlocked) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF4E5),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFF2D5A8)),
+                ),
+                child: Text(
+                  'This flat already has a rent listing (${_value(existingRental!, 'status').replaceAll('_', ' ').toLowerCase()}). You can submit another rent request after the current listing is rejected or withdrawn.',
+                  style: const TextStyle(color: Color(0xFF704B18), height: 1.4),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               value: _listingType,
@@ -408,8 +446,29 @@ class _ResidentCommunityScreenState extends State<ResidentCommunityScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: _availabilityController,
-              decoration: const InputDecoration(
-                labelText: 'Available from (YYYY-MM-DD, optional)',
+              readOnly: true,
+              onTap: _selectAvailabilityDate,
+              decoration: InputDecoration(
+                labelText: 'Available from (optional)',
+                hintText: 'Select a date',
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_availabilityController.text.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Clear date',
+                        onPressed: () {
+                          setState(() => _availabilityController.clear());
+                        },
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    IconButton(
+                      tooltip: 'Choose date',
+                      onPressed: _selectAvailabilityDate,
+                      icon: const Icon(Icons.calendar_month_outlined),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -456,11 +515,15 @@ class _ResidentCommunityScreenState extends State<ResidentCommunityScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: _submittingListing ? null : _submitProperty,
+                onPressed: _submittingListing || rentListingBlocked
+                    ? null
+                    : _submitProperty,
                 icon: const Icon(Icons.send_rounded),
                 label: Text(
                   _submittingListing
                       ? 'Submitting…'
+                      : rentListingBlocked
+                      ? 'Rent listing already submitted'
                       : 'Submit for admin approval',
                 ),
                 style: FilledButton.styleFrom(
@@ -560,6 +623,26 @@ class _ResidentCommunityScreenState extends State<ResidentCommunityScreen> {
     } finally {
       if (mounted) setState(() => _submittingListing = false);
     }
+  }
+
+  Future<void> _selectAvailabilityDate() async {
+    final today = DateTime.now();
+    final firstDate = DateTime(today.year, today.month, today.day);
+    final existingDate = DateTime.tryParse(_availabilityController.text.trim());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: existingDate != null && !existingDate.isBefore(firstDate)
+          ? existingDate
+          : firstDate,
+      firstDate: firstDate,
+      lastDate: DateTime(today.year + 10, today.month, today.day),
+      helpText: 'Select availability date',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _availabilityController.text =
+          '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+    });
   }
 
   List<Widget> _myPropertyList() {

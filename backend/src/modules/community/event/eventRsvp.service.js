@@ -11,13 +11,14 @@ const {
 } = require("./event.validation");
 const sequelize = require("../../../config/database");
 const { notifyResidentUser } = require("../../notifications/notification/residentActivityNotification");
+const { notifySocietyAdmins } = require("../../notifications/notification/adminActivityNotification");
 
 
 const registerForEvent = async (data) => {
 
     validateRsvp(data);
 
-    return sequelize.transaction(async (transaction) => {
+    const rsvp = await sequelize.transaction(async (transaction) => {
 
     const event =
         await eventRepository.findById(
@@ -139,6 +140,24 @@ const registerForEvent = async (data) => {
         participantNames: Array.isArray(data.participantNames) ? data.participantNames : [],
     }, { transaction });
     });
+
+    const event = await eventRepository.findById(data.eventId);
+    const participantCount = Number(data.totalTickets || 1);
+    await notifySocietyAdmins({
+        societyId: data.societyId,
+        title: `New registration: ${event?.title || "Community event"}`,
+        message: `A resident registered ${participantCount} participant${participantCount === 1 ? "" : "s"} for ${event?.title || "a community event"}.`,
+        referenceType: "COMMUNITY_EVENT_RSVP",
+        referenceId: rsvp.id,
+        data: {
+            eventId: data.eventId,
+            rsvpId: rsvp.id,
+            eventTitle: event?.title || null,
+            participantCount,
+        },
+        excludeUserId: data.userId || null,
+    });
+    return rsvp;
 };
 
 

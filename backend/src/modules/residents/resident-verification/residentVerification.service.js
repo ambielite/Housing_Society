@@ -1,6 +1,7 @@
 const repository = require("./residentVerification.repository");
 const Resident = require("../resident/resident.model");
 const usersRepository = require("../../users/users.repository");
+const { notifySocietyAdmins } = require("../../notifications/notification/adminActivityNotification");
 
 const addReviewerNames = async (verifications) => {
     const rows = verifications.map((verification) =>
@@ -49,6 +50,15 @@ const createVerification = async (data) => {
             verificationStatus: "PENDING"
         });
     }
+
+    await notifySocietyAdmins({
+        societyId: data.societyId,
+        title: "Resident verification needs review",
+        message: "A resident submitted verification documents for review.",
+        referenceType: "RESIDENT_VERIFICATION",
+        referenceId: verification.id,
+        data: { verificationId: verification.id, residentId: resident.id, status: verification.status }
+    });
 
     return verification;
 };

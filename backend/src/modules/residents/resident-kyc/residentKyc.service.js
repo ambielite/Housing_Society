@@ -1,9 +1,22 @@
 const repository = require("./residentKyc.repository");
 const storage = require("./residentKyc.storage");
+const { notifySocietyAdmins } = require("../../notifications/notification/adminActivityNotification");
+
+const notifyDocumentSubmitted = async (document) => {
+    await notifySocietyAdmins({
+        societyId: document.societyId,
+        title: "Resident document needs verification",
+        message: `A resident submitted ${document.documentName || document.documentType || "a document"} for verification.`,
+        referenceType: "RESIDENT_KYC",
+        referenceId: document.id,
+        data: { documentId: document.id, stakeholderId: document.stakeholderId, status: document.verificationStatus }
+    });
+    return document;
+};
 
 const createDocument = async (data, file, uploadedBy) => {
     if (!file) {
-        return repository.create({
+        const document = await repository.create({
             societyId: data.societyId,
             stakeholderId: data.stakeholderId,
             documentType: data.documentType,
@@ -23,11 +36,12 @@ const createDocument = async (data, file, uploadedBy) => {
             uploadedBy: data.uploadedBy || uploadedBy || null,
             remarks: data.remarks || null
         });
+        return notifyDocumentSubmitted(document);
     }
     const fileChecksum = storage.checksum(file.buffer);
     const storageKey = storage.save(file);
     try {
-        return await repository.create({
+        const document = await repository.create({
         societyId: data.societyId,
         stakeholderId: data.stakeholderId,
 
@@ -57,6 +71,7 @@ const createDocument = async (data, file, uploadedBy) => {
 
         remarks: data.remarks || null
         });
+        return await notifyDocumentSubmitted(document);
     } catch (error) {
         storage.remove(storageKey);
         throw error;

@@ -177,6 +177,7 @@ class _NewComplaintScreenState extends State<NewComplaintScreen> {
                               hint:
                                   'Tell the society team what happened and where.',
                               icon: Icons.notes_rounded,
+                              iconAtTop: true,
                             ),
                             validator: (value) => (value?.trim().isEmpty ?? true)
                                 ? 'Add some details about the complaint.'
@@ -294,10 +295,15 @@ class _NewComplaintScreenState extends State<NewComplaintScreen> {
         ),
       );
 
-  InputDecoration _decoration({required String hint, required IconData icon}) =>
+  InputDecoration _decoration({
+    required String hint,
+    required IconData icon,
+    bool iconAtTop = false,
+  }) =>
       InputDecoration(
         hintText: hint,
-        prefixIcon: Icon(icon, color: const Color(0xFF5B6479)),
+        alignLabelWithHint: iconAtTop,
+        prefixIcon: iconAtTop ? null : Icon(icon, color: const Color(0xFF5B6479)),
         filled: true,
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),

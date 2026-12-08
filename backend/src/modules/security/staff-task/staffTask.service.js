@@ -1,6 +1,7 @@
 const Society = require("../../societies/society/society.model");
 const Staff = require("../staff/staff.model");
 const ticketsRepository = require("../../tickets/tickets.repository");
+const { notifySocietyAdmins } = require('../../notifications/notification/adminActivityNotification');
 
 const StaffTaskRepository =
     require("./staffTask.repository");
@@ -189,13 +190,27 @@ const startTask = async (id) => {
     }
 
 
-    return await StaffTaskRepository.update(
+    const wasAlreadyInProgress = task.status === "IN_PROGRESS";
+    const updated = await StaffTaskRepository.update(
         task,
         {
             status: "IN_PROGRESS",
             startedAt: new Date()
         }
     );
+    if (!wasAlreadyInProgress) {
+        const staff = await Staff.findByPk(task.staffId);
+        const staffName = [staff?.firstName, staff?.lastName].filter(Boolean).join(" ") || "Assigned staff";
+        await notifySocietyAdmins({
+            societyId: task.societyId,
+            title: "Staff task started",
+            message: `${staffName} started the task: ${task.title}.`,
+            referenceType: "STAFF_TASK",
+            referenceId: task.id,
+            data: { taskId: task.id, staffId: task.staffId, status: "IN_PROGRESS" },
+        });
+    }
+    return updated;
 
 };
 
@@ -231,7 +246,7 @@ const completeTask = async (id, completionRemarks) => {
     }
 
 
-    return await StaffTaskRepository.update(
+    const updated = await StaffTaskRepository.update(
         task,
         {
             status: "COMPLETED",
@@ -240,6 +255,17 @@ const completeTask = async (id, completionRemarks) => {
                 completionRemarks || null
         }
     );
+    const staff = await Staff.findByPk(task.staffId);
+    const staffName = [staff?.firstName, staff?.lastName].filter(Boolean).join(" ") || "Assigned staff";
+    await notifySocietyAdmins({
+        societyId: task.societyId,
+        title: "Staff task completed",
+        message: `${staffName} completed the task: ${task.title}.`,
+        referenceType: "STAFF_TASK",
+        referenceId: task.id,
+        data: { taskId: task.id, staffId: task.staffId, status: "COMPLETED" },
+    });
+    return updated;
 
 };
 

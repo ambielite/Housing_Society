@@ -8,6 +8,7 @@ const InvoiceItem = require('../financial/invoice/invoiceItem.model');
 const Payment = require('../financial/payment/payment.model');
 const PreviousBalanceService = require('../financial/invoice/previousBalance.service');
 const Razorpay = require('./razorpay.service');
+const { notifySocietyAdmins } = require('../notifications/notification/adminActivityNotification');
 
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
@@ -268,6 +269,17 @@ exports.initiatePayment = async (user, data) => {
       remarks: data.remarks || null,
     }, { transaction });
     await transaction.commit();
+    if (offline) {
+      await notifySocietyAdmins({
+        societyId: user.societyId,
+        title: 'Resident cash payment needs verification',
+        message: `A resident submitted a ${method.toLowerCase().replaceAll('_', ' ')} payment request for invoice ${invoice.invoiceNumber}.`,
+        referenceType: 'PAYMENT',
+        referenceId: payment.id,
+        data: { paymentId: payment.id, invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, method, amount, status: payment.status },
+        excludeUserId: user.id,
+      });
+    }
     if (!offline) {
       try {
         const order = await Razorpay.createOrder(payment);

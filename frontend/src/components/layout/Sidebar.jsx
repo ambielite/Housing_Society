@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   Archive, Bell, Boxes, Building2, CalendarClock, CalendarDays, Car, CircleParking,
@@ -10,6 +10,60 @@ import {
 } from 'lucide-react';
 import useAuth from '../../app/providers/useAuth';
 import { useUi } from '../../app/store/ui.store';
+import useSociety from '../../app/store/useSociety';
+import notificationsApi from '../../features/notifications/api/notifications.api';
+
+const MODULE_REFERENCE_MARKERS = {
+  'manage-society': ['NOTICE', 'SOCIETY', 'EMERGENCY_CONTACT', 'COMMITTEE', 'DOCUMENT'],
+  'manage-resident': ['RESIDENT', 'MOVE_IN', 'MOVE_OUT', 'AGREEMENT', 'OWNER_UNIT', 'NON_MEMBER'],
+  finance: ['PAYMENT', 'INVOICE', 'BILLING', 'BILL', 'ACCOUNTING', 'JOURNAL', 'LEDGER', 'OTHER_INCOME', 'FINANCE'],
+  'staff-visitors': ['STAFF', 'VISITOR', 'VISIT', 'DELIVERY', 'PARCEL', 'SECURITY', 'PATROL', 'INCIDENT', 'EMERGENCY'],
+  'assets-inventory': ['ASSET', 'INVENTORY', 'WORK_ORDER', 'MAINTENANCE', 'AMC'],
+  'purchase-workflow': ['PURCHASE', 'PROCUREMENT', 'APPROVAL', 'BULK_PURCHASE'],
+  vendors: ['VENDOR'],
+  insurance: ['INSURANCE'],
+  amenities: ['AMENITY'],
+  helpdesk: ['TICKET'],
+  'home-care': ['HOME_CARE'],
+  community: ['COMMUNITY', 'KIDS_ACTIVITY', 'CLASSIFIED', 'PROPERTY_'],
+  parking: ['PARKING', 'VEHICLE'],
+  utilities: ['UTILITY', 'METER'],
+  advertisements: ['ADVERTISEMENT'],
+};
+
+const MODULE_PATHS = [
+  ['home-care', ['/home-care']],
+  ['finance', ['/finance']],
+  ['amenities', ['/amenities']],
+  ['helpdesk', ['/helpdesk']],
+  ['staff-visitors', ['/security-operations', '/gates', '/deliveries']],
+  ['assets-inventory', ['/assets', '/work-orders']],
+  ['purchase-workflow', ['/procurement', '/purchase-orders', '/approvals']],
+  ['vendors', ['/vendors']],
+  ['insurance', ['/insurance']],
+  ['community', ['/community']],
+  ['parking', ['/parking']],
+  ['utilities', ['/utilities']],
+  ['advertisements', ['/advertisements']],
+  ['manage-resident', ['/residents', '/move-in-out']],
+  ['manage-society', ['/societies', '/towers', '/floors', '/units', '/notices', '/emergency-contacts', '/management-committee', '/document-vault', '/users', '/roles', '/settings']],
+];
+
+const moduleForPath = (pathname) => MODULE_PATHS.find(([, paths]) =>
+  paths.some((path) => pathname === path || pathname.startsWith(`${path}/`)),
+)?.[0];
+
+const moduleForNotification = (notification) => {
+  const referenceType = String(notification?.reference_type || notification?.referenceType || '').toUpperCase();
+  const title = String(notification?.title || '').toUpperCase();
+  const fromReference = Object.entries(MODULE_REFERENCE_MARKERS).find(([, markers]) =>
+    markers.some((marker) => referenceType.includes(marker)),
+  )?.[0];
+  if (fromReference) return fromReference;
+  return Object.entries(MODULE_REFERENCE_MARKERS).find(([, markers]) =>
+    markers.some((marker) => title.includes(marker)),
+  )?.[0];
+};
 
 // Navigation points only to routes already registered in app/router. Each
 // destination page continues to load its data through its existing API module.
@@ -195,10 +249,75 @@ const groupAncestors = (items, targetKey, ancestors = []) => {
   return null;
 };
 export default function Sidebar() {
-  const { hasAnyPermission, logout } = useAuth();
+  const { hasAnyPermission, logout, user } = useAuth();
   const { sidebarOpen, closeSidebar } = useUi();
+  const { societyId } = useSociety();
   const { pathname, search } = useLocation();
   const [openGroups, setOpenGroups] = useState(() => new Set());
+  const [unreadNotifications, setUnreadNotifications] = useState([]);
+  const markingReadIds = useRef(new Set());
+  const previousActiveModule = useRef(null);
+  const moduleEntry = useRef(null);
+
+  const loadUnreadNotifications = useCallback(async () => {
+    if (!user?.id || !societyId) {
+      setUnreadNotifications([]);
+      return;
+    }
+    try {
+      const result = await notificationsApi.getUnreadNotifications(user.id, societyId);
+      const rows = Array.isArray(result) ? result : result?.data || result?.notifications || [];
+      setUnreadNotifications(rows.filter((notification) => notification?.channel === 'IN_APP'));
+    } catch {
+      // Keep the sidebar usable if notifications are temporarily unavailable.
+    }
+  }, [user?.id, societyId]);
+
+  useEffect(() => {
+    void loadUnreadNotifications();
+    const interval = window.setInterval(loadUnreadNotifications, 5000);
+    const onFocus = () => void loadUnreadNotifications();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [loadUnreadNotifications]);
+
+  const unreadByModule = useMemo(() => unreadNotifications.reduce((counts, notification) => {
+    const module = moduleForNotification(notification);
+    if (module) counts[module] = (counts[module] || 0) + 1;
+    return counts;
+  }, {}), [unreadNotifications]);
+
+  const activeModule = moduleForPath(pathname);
+  useEffect(() => {
+    if (previousActiveModule.current === activeModule) return;
+    previousActiveModule.current = activeModule;
+    moduleEntry.current = activeModule ? { key: activeModule, at: Date.now() } : null;
+  }, [activeModule]);
+
+  useEffect(() => {
+    const entry = moduleEntry.current;
+    if (!activeModule || entry?.key !== activeModule) return;
+    const notificationsToRead = unreadNotifications.filter((notification) =>
+      moduleForNotification(notification) === activeModule &&
+      (!Number.isFinite(new Date(notification.createdAt || notification.created_at).getTime()) ||
+        new Date(notification.createdAt || notification.created_at).getTime() <= entry.at) &&
+      !markingReadIds.current.has(String(notification.id)),
+    );
+    if (!notificationsToRead.length) return;
+    const ids = notificationsToRead.map((notification) => String(notification.id));
+    ids.forEach((id) => markingReadIds.current.add(id));
+    Promise.all(notificationsToRead.map((notification) => notificationsApi.markRead(notification.id)))
+      .then(() => {
+        setUnreadNotifications((current) => current.filter((notification) => !ids.includes(String(notification.id))));
+      })
+      .catch(() => {
+        ids.forEach((id) => markingReadIds.current.delete(id));
+        void loadUnreadNotifications();
+      });
+  }, [activeModule, unreadNotifications, loadUnreadNotifications]);
 
   const visibleItems = visibleTree(NAV_ITEMS, hasAnyPermission);
   const societyOverview = visibleItems.find((item) => item.to === '/housing-dashboard');
@@ -253,6 +372,8 @@ export default function Sidebar() {
     // Highlight only the exact destination. Parent groups can stay expanded
     // without looking selected when one of their dropdown pages is active.
     const active = key === activeKey;
+    const moduleKey = depth === 0 ? moduleForPath(item.to) : undefined;
+    const unreadCount = moduleKey ? unreadByModule[moduleKey] || 0 : 0;
     const destination = canSee(item, hasAnyPermission) ? item.to : children[0]?.to || item.to;
     const submenuId = `sidebar-submenu-${key.replaceAll('/', '-').replaceAll(' ', '-').toLowerCase()}`;
 
@@ -269,6 +390,7 @@ export default function Sidebar() {
             >
               <Icon size={depth ? 16 : 18} aria-hidden="true" />
               <span>{item.label}</span>
+              {unreadCount > 0 && <span className="sidebar-module-count" aria-label={`${unreadCount} unread module notifications`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
             </button>
           ) : (
             item.parkingTab ? (
@@ -280,6 +402,7 @@ export default function Sidebar() {
               >
                 <Icon size={depth ? 16 : 18} aria-hidden="true" />
                 <span>{item.label}</span>
+                {unreadCount > 0 && <span className="sidebar-module-count" aria-label={`${unreadCount} unread module notifications`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
               </Link>
             ) : (
               <NavLink
@@ -290,6 +413,7 @@ export default function Sidebar() {
               >
                 <Icon size={depth ? 16 : 18} aria-hidden="true" />
                 <span>{item.label}</span>
+                {unreadCount > 0 && <span className="sidebar-module-count" aria-label={`${unreadCount} unread module notifications`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
               </NavLink>
             )
           )}

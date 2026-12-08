@@ -97,6 +97,7 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
                         decoration: _decoration(
                           hint: 'Share details so the society team can help.',
                           icon: Icons.notes_rounded,
+                          iconAtTop: true,
                         ),
                         validator: (value) => (value?.trim().isEmpty ?? true)
                             ? 'Add some details about your request.'
@@ -205,10 +206,15 @@ class _NewSupportScreenState extends State<NewSupportScreen> {
         ),
       );
 
-  InputDecoration _decoration({required String hint, required IconData icon}) =>
+  InputDecoration _decoration({
+    required String hint,
+    required IconData icon,
+    bool iconAtTop = false,
+  }) =>
       InputDecoration(
         hintText: hint,
-        prefixIcon: Icon(icon, color: const Color(0xFF5B6479)),
+        alignLabelWithHint: iconAtTop,
+        prefixIcon: iconAtTop ? null : Icon(icon, color: const Color(0xFF5B6479)),
         filled: true,
         fillColor: Colors.white,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),

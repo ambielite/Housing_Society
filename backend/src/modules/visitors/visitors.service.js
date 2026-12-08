@@ -2,6 +2,7 @@ const ApiError = require('../../common/ApiError');
 const { query } = require('../../config/db');
 const repository = require('./visitors.repository');
 const gatesRepository = require('../gates/gates.repository');
+const { notifySocietyAdmins } = require('../notifications/notification/adminActivityNotification');
 const deliveriesRepository = require('../deliveries/deliveries.repository');
 
 const requireResidentId = async (user) => {
@@ -123,9 +124,18 @@ const createResidentInvite = async (user, { name, phone, visitorType, expectedFr
   await repository.updateInviteStatus(invite.id, 'APPROVED');
   const [gate] = await gatesRepository.listGates(societyId);
   if (!gate) throw new ApiError(409, 'No active gate is configured for this society');
-  await repository.createPass({
+  const pass = await repository.createPass({
     inviteId: invite.id, visitorProfileId: profile.id, gateId: gate.id,
     passNo: invite.id, unitId: destination.unit_id, residentId,
+  });
+  await notifySocietyAdmins({
+    societyId,
+    title: 'Resident pre-approved a visitor',
+    message: `${profile.name || name} was added to the visitor list for the resident's home.`,
+    referenceType: 'VISITOR_PASS',
+    referenceId: pass.id,
+    data: { passId: pass.id, inviteId: invite.id, visitorName: profile.name || name, unitId: destination.unit_id },
+    excludeUserId: user.id,
   });
   return invite;
 };
@@ -195,7 +205,16 @@ const createPass = async ({ inviteId, visitorProfileId, gateId, passNo, unitId, 
     }
   }
 
-  return repository.createPass({ inviteId, visitorProfileId, gateId, passNo, unitId, residentId });
+  const pass = await repository.createPass({ inviteId, visitorProfileId, gateId, passNo, unitId, residentId });
+  await notifySocietyAdmins({
+    societyId: gate.society_id,
+    title: 'Visitor pass issued at the gate',
+    message: `${profile.name || 'A visitor'} was issued visitor pass ${pass.pass_no || passNo}.`,
+    referenceType: 'VISITOR_PASS',
+    referenceId: pass.id,
+    data: { passId: pass.id, passNo: pass.pass_no || passNo, visitorName: profile.name, unitId: unitId || null },
+  });
+  return pass;
 };
 
 const listPasses = (query) => repository.listPasses(query);

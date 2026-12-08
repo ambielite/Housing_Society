@@ -10,6 +10,7 @@ const Staff =
 
 const Unit =
     require("../../societies/unit/unit.model");
+const { notifySocietyAdmins } = require('../../notifications/notification/adminActivityNotification');
 
 
 const createEmergency = async (data) => {
@@ -153,9 +154,16 @@ const createEmergency = async (data) => {
     }
 
 
-    return await emergencyRepository.create(
-        data
-    );
+    const emergency = await emergencyRepository.create(data);
+    await notifySocietyAdmins({
+        societyId: data.societyId,
+        title: 'Security emergency reported',
+        message: `${data.emergencyType}: ${data.title}`,
+        referenceType: 'SECURITY_EMERGENCY',
+        referenceId: emergency.id,
+        data: { emergencyId: emergency.id, emergencyNumber: data.emergencyNumber, emergencyType: data.emergencyType },
+    });
+    return emergency;
 };
 
 

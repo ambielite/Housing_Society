@@ -3,6 +3,7 @@ const ApiError = require('../../common/ApiError');
 const repository = require('./amenity-bookings.repository');
 const amenitiesRepository = require('../amenities/amenities.repository');
 const invoiceService = require('../financial/invoice/invoice.service');
+const { notifySocietyAdmins } = require('../notifications/notification/adminActivityNotification');
 
 const generateBookingNo = () => `BKG-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
@@ -128,7 +129,25 @@ const createBooking = async ({ amenitySlotId, unitId, bookedBy, guestsCount, mem
     }
 
     await client.query('COMMIT');
-    await issueBookingInvoice(booking, slot, amenity);
+    await notifySocietyAdmins({
+      societyId: amenity.society_id,
+      title: 'New amenity booking needs payment',
+      message: `Amenity booking ${booking.booking_no} for ${amenity.name} is waiting for payment.`,
+      referenceType: 'AMENITY_BOOKING',
+      referenceId: booking.id,
+      data: { bookingId: booking.id, bookingNo: booking.booking_no, amenityId: amenity.id, status: booking.status },
+    });
+    const invoice = await issueBookingInvoice(booking, slot, amenity);
+    if (invoice) {
+      await notifySocietyAdmins({
+        societyId: amenity.society_id,
+        title: 'Amenity booking invoice generated',
+        message: `Invoice ${invoice.invoice_number || invoice.invoiceNumber} was generated for amenity booking ${booking.booking_no}.`,
+        referenceType: 'INVOICE',
+        referenceId: invoice.id,
+        data: { invoiceId: invoice.id, invoiceNumber: invoice.invoice_number || invoice.invoiceNumber, bookingId: booking.id, source: 'AMENITY_BOOKING' },
+      });
+    }
     return booking;
   } catch (err) {
     await client.query('ROLLBACK');
@@ -265,6 +284,17 @@ const cancelBooking = async (id) => {
 
   const slot = await amenitiesRepository.findSlotById(booking.amenity_slot_id);
   const amenity = slot && await amenitiesRepository.findAmenityById(slot.amenity_id);
+  if (amenity) {
+    await notifySocietyAdmins({
+      societyId: amenity.society_id,
+      title: 'Amenity booking cancelled',
+      message: `Amenity booking ${booking.booking_no} for ${amenity.name} was cancelled.`,
+      referenceType: 'AMENITY_BOOKING',
+      referenceId: booking.id,
+      data: { bookingId: booking.id, bookingNo: booking.booking_no, amenityId: amenity.id, status: updated.status },
+    });
+  }
+
   if (amenity) {
     const invoice = await issueBookingInvoice(booking, slot, amenity);
     if (invoice && ['ISSUED', 'DRAFT', 'OVERDUE'].includes(invoice.status)) {

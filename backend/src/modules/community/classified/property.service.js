@@ -81,6 +81,20 @@ const createResidentProperty = async (user,input={}) => {
   const unit=units.find((item)=>item.unit_id===input.unitId);
   if(!unit)throw new ApiError(403,'Select a flat that is registered to you as an owner');
   const category=String(input.listingType||'').toUpperCase()==='RENT'?'FOR_RENT':String(input.listingType||'').toUpperCase()==='SALE'?'FOR_SALE':String(input.category||'').toUpperCase();
+  if (category === 'FOR_RENT') {
+    const existingRental = await query(
+      `SELECT id, status
+         FROM community_classifieds
+        WHERE society_id = $1 AND unit_id = $2 AND is_property_listing = true
+          AND category = 'FOR_RENT'
+          AND status NOT IN ('REJECTED', 'WITHDRAWN')
+        LIMIT 1`,
+      [user.societyId, unit.unit_id],
+    );
+    if (existingRental.rowCount) {
+      throw new ApiError(409, 'This flat already has a rent listing under review or currently active. You cannot submit another rent request until the existing listing is rejected or withdrawn.');
+    }
+  }
   const listing={
     societyId:user.societyId,sellerId:user.id,title:String(input.title||'').trim(),description:String(input.description||'').trim(),category,
     isPropertyListing:true,propertyType:String(input.propertyType||'').toUpperCase(),towerId:unit.tower_id,unitId:unit.unit_id,
@@ -102,7 +116,7 @@ const createResidentProperty = async (user,input={}) => {
 
 const listMyProperties = async (user) => {
   await residentContext(user);
-  const result=await query(`SELECT id,title,description,category,status,property_type,tower_name,unit_number,bhk,carpet_area,furnishing_status,monthly_rent,sale_price,security_deposit,availability_date,owner_authorization_status,moderation_note,created_at,updated_at FROM community_classifieds WHERE society_id=$1 AND seller_id=$2 AND is_property_listing=true ORDER BY created_at DESC`,[user.societyId,user.id]);
+  const result=await query(`SELECT id,unit_id,title,description,category,status,property_type,tower_name,unit_number,bhk,carpet_area,furnishing_status,monthly_rent,sale_price,security_deposit,availability_date,owner_authorization_status,moderation_note,created_at,updated_at FROM community_classifieds WHERE society_id=$1 AND seller_id=$2 AND is_property_listing=true ORDER BY created_at DESC`,[user.societyId,user.id]);
   return result.rows;
 };
 

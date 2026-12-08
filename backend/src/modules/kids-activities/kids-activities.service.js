@@ -2,6 +2,7 @@ const { query, getClient } = require('../../config/db');
 const ApiError = require('../../common/ApiError');
 const { resolveResidentUnits } = require('../resident-context/residentUnitContext.service');
 const residentDashboardEvents = require('../resident-dashboard/residentDashboardEvents');
+const { notifySocietyAdmins } = require('../notifications/notification/adminActivityNotification');
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const normalizeActivityInput = (input) => {
@@ -330,6 +331,15 @@ const register = async (user, activityId, children) => {
           JSON.stringify({ activityId, registrationId, residentName, childCount: validChildren.length }), activityId],
         ));
       }
+      await notifySocietyAdmins({
+        societyId: user.societyId,
+        title: `New registration: ${activity.name}`,
+        message: `${residentName} submitted ${validChildren.length} ${validChildren.length === 1 ? 'child' : 'children'} for ${activity.name}.`,
+        referenceType: 'KIDS_ACTIVITY',
+        referenceId: activityId,
+        data: { activityId, registrationId, residentName, childCount: validChildren.length },
+        excludeUserId: activity.created_by || null,
+      });
       await Promise.all(notificationWrites);
       residentDashboardEvents.publishToUsers([user.id], 'resident-updated');
     })().catch((error) => console.error('Could not queue kids activity registration notifications', error));

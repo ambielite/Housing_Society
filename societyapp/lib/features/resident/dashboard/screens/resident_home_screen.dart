@@ -75,6 +75,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
   StreamSubscription<String>? _residentEventsSubscription;
   Duration _residentEventsRetryDelay = const Duration(seconds: 2);
   bool _hadResidentEventsConnection = false;
+  int _communityRefreshVersion = 0;
   bool _refreshingDashboard = false;
   bool _dashboardRefreshQueued = false;
   bool _refreshingComplaints = false;
@@ -210,6 +211,9 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
               try {
                 final event = jsonDecode(line.substring(5).trim());
                 if (event is Map && event['type'] == 'resident-updated') {
+                  if (mounted) {
+                    setState(() => _communityRefreshVersion++);
+                  }
                   unawaited(_refreshDashboard().catchError((_) {}));
                   unawaited(_refreshNotifications());
                 } else if (event is Map &&
@@ -1773,6 +1777,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
                   _ResidentSection.community => ResidentCommunityScreen(
                     accessToken: widget.user.accessToken,
                     onBack: _handleBack,
+                    refreshVersion: _communityRefreshVersion,
                   ),
                   _ResidentSection.homeCare => ResidentHomeCareScreen(
                     user: widget.user,

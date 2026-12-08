@@ -5,6 +5,7 @@ const ownerUnitService = require("../../residents/owner-unit/ownerUnit.service")
 const { recalculateUnitStatus } = require("../unitStatus.service");
 const sequelize = require("../../../config/database");
 const ApiError = require("../../../common/ApiError");
+const { notifySocietyAdmins } = require("../../../modules/notifications/notification/adminActivityNotification");
 
 const documentFields = ["leaseDocument", "registryDocument", "policeVerificationDocument"];
 
@@ -38,7 +39,16 @@ const createMoveIn = async (data, files) => {
         await repository.saveDocuments(moveIn.id, files, documentFields);
         const paths = uploadedDocumentPaths(moveIn.id, files);
         if (Object.keys(paths).length) await repository.update(moveIn.id, paths);
-        return await getMoveIn(moveIn.id);
+        const submitted = await getMoveIn(moveIn.id);
+        await notifySocietyAdmins({
+            societyId: data.societyId,
+            title: "Move-in request submitted",
+            message: "A resident submitted a move-in request that needs review.",
+            referenceType: "MOVE_IN",
+            referenceId: moveIn.id,
+            data: { moveInId: moveIn.id, unitId: data.unitId, residentId: data.residentId, status: submitted.status }
+        });
+        return submitted;
     } catch (error) {
         await repository.deleteById(moveIn.id).catch(() => {});
         throw error;

@@ -3,6 +3,7 @@ const incidentRepository = require("./incident.repository");
 const Society = require("../../societies/society/society.model");
 const Staff = require("../staff/staff.model");
 const Unit = require("../../societies/unit/unit.model");
+const { notifySocietyAdmins } = require('../../notifications/notification/adminActivityNotification');
 
 
 const createIncident = async (data) => {
@@ -92,7 +93,16 @@ const createIncident = async (data) => {
     }
 
 
-    return await incidentRepository.create(data);
+    const incident = await incidentRepository.create(data);
+    await notifySocietyAdmins({
+        societyId: data.societyId,
+        title: 'Security incident reported',
+        message: `${data.incidentType}: ${data.title}`,
+        referenceType: 'SECURITY_INCIDENT',
+        referenceId: incident.id,
+        data: { incidentId: incident.id, incidentNumber: data.incidentNumber, incidentType: data.incidentType, severity: data.severity },
+    });
+    return incident;
 };
 
 

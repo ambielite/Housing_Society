@@ -2,6 +2,7 @@ const { query } = require('../../config/db');
 const ApiError = require('../../common/ApiError');
 const { resolveResident } = require('../resident-context/residentUnitContext.service');
 const { notifySocietyResidents } = require('../notifications/notification/residentActivityNotification');
+const { notifySocietyAdmins } = require('../notifications/notification/adminActivityNotification');
 
 const ALLOWED_TRANSITIONS = {
   PUBLISHED: new Set(['CLOSED', 'APPROVED', 'NOT_PROCEEDING', 'CANCELLED']),
@@ -176,6 +177,14 @@ const submitResponse = async (user, pollId, input) => {
     [pollId, user.id, resident.id, choice, opinion, user.societyId],
   );
   if (!result.rows[0]) throw new ApiError(400, 'This poll is not accepting responses right now');
+  await notifySocietyAdmins({
+    societyId: user.societyId,
+    title: 'Resident responded to a bulk purchase poll',
+    message: `A resident submitted a response to ${result.rows[0].title || 'a bulk purchase poll'}.`,
+    referenceType: 'BULK_PURCHASE_RESPONSE',
+    referenceId: result.rows[0].id,
+    data: { pollId, responseId: result.rows[0].id, choice },
+  });
   return result.rows[0];
 };
 

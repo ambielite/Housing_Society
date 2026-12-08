@@ -188,6 +188,20 @@ exports.createPurchase = async (user, data = {}) => {
       { replacements: { societyId, userId: user.id, purchaseId: id, invoiceId: invoice.id, invoiceNumber,
         message: `Your invoice ${invoiceNumber} for ${pkg.name} is ready. Pay it in Pay Dues to activate your plan.` }, transaction },
     );
+    await sequelize.query(
+      `INSERT INTO notifications
+        (society_id,user_id,channel,notification_type,title,subject,message,data,reference_type,reference_id,priority,status,is_read,created_at,updated_at)
+       SELECT DISTINCT :societyId,u.id,'IN_APP'::public.enum_notifications_channel,'OPERATIONAL'::public.enum_notifications_notification_type,
+         'Home Care invoice generated','Home Care invoice generated',:message,:data::jsonb,'INVOICE',:invoiceId,
+         'MEDIUM'::public.enum_notifications_priority,'PENDING'::public.enum_notifications_status,false,now(),now()
+       FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.status='ACTIVE'
+       WHERE u.status='ACTIVE' AND r.code IN ('SOCIETY_ADMIN','SUPER_ADMIN','PRESIDENT_SECRETARY')
+         AND (ur.society_id=:societyId OR (ur.society_id IS NULL AND u.society_id=:societyId)
+           OR (ur.society_id IS NULL AND u.society_id IS NULL)) AND u.id<>:userId`,
+      { replacements: { societyId, userId: user.id, invoiceId: invoice.id,
+        message: `Invoice ${invoiceNumber} was generated for a resident's Home Care package purchase.`,
+        data: JSON.stringify({ invoiceId: invoice.id, invoiceNumber, purchaseId: id, source: 'HOME_CARE_PURCHASE' }) }, transaction },
+    );
     const entitlements = await query(
       `SELECT service_id,visit_limit,visit_frequency FROM home_care_package_services
         WHERE society_id=$1 AND package_id=$2 AND is_included=true`, [societyId, pkg.id],
@@ -320,6 +334,20 @@ exports.createServiceRequest = async (user, data = {}) => {
         'HOME_CARE_SERVICE_REQUEST',:requestId,'MEDIUM','SENT',false,now(),now(),now(),now())`,
       { replacements: { societyId, userId: user.id, requestId: id, reference,
         message: `Your Home Care service request ${reference} has been submitted.` }, transaction },
+    );
+    await sequelize.query(
+      `INSERT INTO notifications
+        (society_id,user_id,channel,notification_type,title,subject,message,data,reference_type,reference_id,priority,status,is_read,created_at,updated_at)
+       SELECT DISTINCT :societyId,u.id,'IN_APP'::public.enum_notifications_channel,'OPERATIONAL'::public.enum_notifications_notification_type,
+         'New Home Care service request','New Home Care service request',:message,:data::jsonb,'HOME_CARE_SERVICE_REQUEST',:requestId,
+         'MEDIUM'::public.enum_notifications_priority,'PENDING'::public.enum_notifications_status,false,now(),now()
+       FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id AND r.status='ACTIVE'
+       WHERE u.status='ACTIVE' AND r.code IN ('SOCIETY_ADMIN','SUPER_ADMIN','PRESIDENT_SECRETARY')
+         AND (ur.society_id=:societyId OR (ur.society_id IS NULL AND u.society_id=:societyId)
+           OR (ur.society_id IS NULL AND u.society_id IS NULL)) AND u.id<>:userId`,
+      { replacements: { societyId, userId: user.id, requestId: id,
+        message: `A resident submitted Home Care request ${reference} for ${entitlement.name}.`,
+        data: JSON.stringify({ requestId: id, requestReference: reference, serviceName: entitlement.name }) }, transaction },
     );
     await transaction.commit();
     return { id, reference, status: 'PENDING', packageName: purchase.package_snapshot?.name, serviceName: entitlement.name };
