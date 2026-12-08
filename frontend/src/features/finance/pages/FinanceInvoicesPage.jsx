@@ -9,6 +9,16 @@ const rowsFrom = (response) => Array.isArray(response) ? response : response?.da
 const society = () => String(localStorage.getItem("selectedSocietyId") || "").replace(/^:+/, "").trim();
 const money = (value) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number(value || 0));
 const invoiceFilename = (invoice) => `${invoice.invoiceNumber || "invoice"}.pdf`;
+const invoiceName = (invoice) => {
+    const details = [invoice.description, ...(invoice.items || []).map((item) => item.description), invoice.billingPeriod]
+        .filter(Boolean).join(" ").toLowerCase();
+    const number = String(invoice.invoiceNumber || "").toUpperCase();
+    if (number.startsWith("AMN-") || /amenit(y|ies)/.test(details)) return "Amenities Booking";
+    if (number.startsWith("HC-") || /home[ -]?care|hcare/.test(details)) return "Home Care Package";
+    if (/monthly[ -]fixed|maintenance/.test(details)) return "Monthly Fixed Maintenance";
+    return invoice.description?.trim() || invoice.items?.[0]?.description?.trim() || "Maintenance Invoice";
+};
+const dateOnly = (value) => String(value || "").slice(0, 10);
 const invoiceBlob = (response) => new Blob([response.data], { type: response.headers?.["content-type"] || "application/pdf" });
 const saveBlob = (blob, filename) => {
     const url = URL.createObjectURL(blob);
@@ -28,6 +38,7 @@ export default function FinanceInvoicesPage() {
     const [error, setError] = useDashboardFeedback('', 'error');
     const [notice, setNotice] = useDashboardFeedback('', 'success');
     const [search, setSearch] = useState("");
+    const [invoiceDate, setInvoiceDate] = useState("");
     const [status, setStatus] = useState("");
     const [showForm, setShowForm] = useState(false);
     const [busyId, setBusyId] = useState("");
@@ -63,8 +74,8 @@ export default function FinanceInvoicesPage() {
         const unit = units.find((entry) => String(entry.id) === String(item.unitId));
         const matches = !query || [item.invoiceNumber, unit?.unitNumber, unit?.name, item.billingPeriod, item.status, item.description]
             .join(" ").toLowerCase().includes(query);
-        return matches && (!status || item.status === status);
-    }), [items, units, search, status]);
+        return matches && (!status || item.status === status) && (!invoiceDate || dateOnly(item.invoiceDate) === invoiceDate);
+    }), [items, units, search, status, invoiceDate]);
 
     const printInvoice = async (invoice) => {
         // Open the window during the click gesture so popup blockers allow it.
@@ -171,6 +182,7 @@ export default function FinanceInvoicesPage() {
                 </div>
                 <div className="society-toolbar">
                     <label className="society-search"><Search size={17} /><input aria-label="Search invoices" placeholder="Invoice, unit, period, or status" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+                    <label className="invoice-date-filter">Invoice date <input type="date" aria-label="Filter invoices by date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} /></label>
                     <select className="invoice-status-filter" aria-label="Filter invoice status" value={status} onChange={(event) => setStatus(event.target.value)}>
                         <option value="">All statuses</option>
                         {["DRAFT", "ISSUED", "PARTIALLY_PAID", "PAID", "OVERDUE", "CANCELLED"].map((value) => <option key={value}>{value}</option>)}
@@ -180,9 +192,9 @@ export default function FinanceInvoicesPage() {
                     <div className="society-empty"><span className="society-empty-icon"><FileText size={24} /></span><h3>No invoices found</h3><p>Create a draft invoice with at least one line item.</p><button className="society-add-button" onClick={() => setShowForm(true)}><Plus size={17} /> Create invoice</button></div>
                 ) : (
                     <div className="society-table-wrap"><table className="society-table">
-                        <thead><tr><th>Invoice</th><th>Unit</th><th>Billing period</th><th>Invoice date</th><th>Due date</th><th>Previous balance</th><th>Subtotal</th><th>Tax</th><th>Penalty</th><th>Total</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead>
+                        <thead><tr><th>Invoice</th><th>Invoice Name</th><th>Unit</th><th>Billing period</th><th>Invoice date</th><th>Due date</th><th>Previous balance</th><th>Subtotal</th><th>Tax</th><th>Penalty</th><th>Total</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead>
                         <tbody>{filtered.map((invoice) => <tr key={invoice.id}>
-                            <td>{invoice.invoiceNumber}</td><td>{getUnitName(invoice.unitId)}</td><td>{invoice.billingPeriod}</td>
+                            <td>{invoice.invoiceNumber}</td><td>{invoiceName(invoice)}</td><td>{getUnitName(invoice.unitId)}</td><td>{invoice.billingPeriod}</td>
                             <td>{String(invoice.invoiceDate || "").slice(0, 10)}</td><td>{String(invoice.dueDate || "").slice(0, 10)}</td>
                             <td>{money(invoice.previousBalance)}</td><td>{money(invoice.subtotal)}</td><td>{money(invoice.taxAmount)}</td>
                             <td>{money(invoice.penaltyAmount)}</td><td>{money(invoice.totalAmount)}</td><td>{money(invoice.paidAmount)}</td>

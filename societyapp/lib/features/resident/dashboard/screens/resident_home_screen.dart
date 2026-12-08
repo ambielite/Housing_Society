@@ -3478,7 +3478,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           'Pay dues',
           const Color(0xFFECE9FF),
           AppColors.indigo,
-          onTap: () => setState(() => _selectedTab = 1),
+          onTap: _openPayments,
         ),
         _action(
           Icons.person_add_alt_1_rounded,

@@ -70,7 +70,7 @@ const FinancePaymentsPage = () => {
         const query = search.trim().toLowerCase();
         if (!query) return payments;
         return payments.filter((payment) => {
-            const text = [payment.paymentReference, payment.paymentMethod, payment.status, payment.receiptNumber].join(" ").toLowerCase();
+            const text = [payment.paymentReference, payment.paymentName, payment.paymentMethod, payment.status, payment.receiptNumber].join(" ").toLowerCase();
             return text.includes(query);
         });
     }, [payments, search]);
@@ -122,9 +122,9 @@ const FinancePaymentsPage = () => {
                 {loading ? <div className="society-loading">Loading payments…</div> : filtered.length === 0 ? (
                     <div className="society-empty"><span className="society-empty-icon"><ReceiptText size={24} /></span><h3>No payments found</h3><p>There are no payment records available yet.</p><button className="society-add-button" onClick={() => { setEditingPayment(null); setShowForm(true); }}><Plus size={17} /> Add first payment</button></div>
                 ) : (
-                    <div className="society-table-wrap"><table className="society-table"><thead><tr><th>Reference</th><th>Method</th><th>Date</th><th>Amount</th><th>Status</th><th className="society-actions-heading">Actions</th></tr></thead><tbody>{filtered.map((payment) => (
+                    <div className="society-table-wrap"><table className="society-table"><thead><tr><th>Reference</th><th>Payment Name</th><th>Method</th><th>Date</th><th>Amount</th><th>Status</th><th className="society-actions-heading">Actions</th></tr></thead><tbody>{filtered.map((payment) => (
                         <tr key={payment.id}>
-                            <td>{payment.paymentReference || "—"}</td>
+                            <td>{payment.paymentReference || "—"}</td><td>{payment.paymentName || "General Payment"}</td>
                             <td>{payment.paymentMethod || "—"}</td>
                             <td>{payment.paymentDate ? String(payment.paymentDate).slice(0, 10) : "—"}</td>
                             <td>{formatCurrency(payment.amount)}</td>

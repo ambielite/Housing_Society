@@ -1,6 +1,6 @@
 import { useCallback,useEffect,useMemo,useState } from 'react';
 import { useNavigate,useParams } from 'react-router-dom';
-import { Check,ChevronLeft,ChevronRight,Eye,FileClock,House,Package,Plus,RefreshCw,Search,Settings2,ShieldCheck,ToggleLeft,ToggleRight,X } from 'lucide-react';
+import { Check,ChevronLeft,ChevronRight,ClipboardList,Eye,FileBarChart,FileClock,House,LayoutDashboard,Package,Plus,RefreshCw,Search,Settings2,ShieldCheck,ToggleLeft,ToggleRight,Wrench,X } from 'lucide-react';
 import useAuth from '../../../app/providers/useAuth';
 import useSociety from '../../../app/store/useSociety';
 import Alert from '../../../components/ui/Alert';
@@ -10,7 +10,7 @@ import ServiceRequestsSection from './ServiceRequestsSection';
 import InspectionReportsSection from './InspectionReportsSection';
 import './homeCare.css';
 
-const SECTIONS=[['dashboard','Dashboard'],['packages','Manage Packages'],['services','Package Services'],['requests','Service Requests'],['reports','Inspection Reports'],['preview','Package Preview']];
+const SECTIONS=[['dashboard','Dashboard',LayoutDashboard],['packages','Manage Packages',Package],['services','Package Services',Wrench],['requests','Service Requests',ClipboardList],['reports','Inspection Reports',FileBarChart],['preview','Package Preview',House]];
 const EMPTY_PACKAGE={name:'',code:'',category:'HOME_CARE',shortDescription:'',description:'',imageUrl:'',displayOrder:0,pricingType:'MONTHLY_ANNUAL',monthlyPrice:'',annualPrice:'',oneTimePrice:'',validityDays:365,renewalEligible:false,renewalMonths:12,services:[],promotion:{title:'',details:'',eligibleResidents:'',startsAt:'',endsAt:'',terms:''},terms:''};
 const EMPTY_SERVICE={name:'',code:'',description:'',category:'PROPERTY_CARE',active:true,evidenceRequired:false,reportRequired:false,checklistText:''};
 const title=(value)=>String(value||'').replaceAll('_',' ').toLowerCase().replace(/\b\w/g,(letter)=>letter.toUpperCase());
@@ -48,7 +48,7 @@ export default function HomeCarePage(){
   const selectedSection=SECTIONS.some(([key])=>key===section)?section:'dashboard';
   return <main className="society-dashboard home-care-page">
     <header className="society-heading hc-heading"><div><div className="society-eyebrow"><span className="society-eyebrow-dot"/> SHUBHANIVAS HOME CARE</div><h1>Home Care</h1><p>Manage service packages, entitlements, and publication.</p></div><button type="button" className="society-workflow-action" onClick={refresh} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>
-    <nav className="hc-sections" aria-label="Home Care sections">{SECTIONS.map(([key,label])=><button key={key} type="button" className={selectedSection===key?'active':''} onClick={()=>nav(key)}>{label}</button>)}</nav>
+    <nav className="security-tabs hc-sections" aria-label="Home Care sections">{SECTIONS.map(([key,label,Icon])=><button key={key} type="button" className={selectedSection===key?'active':''} aria-current={selectedSection===key?'page':undefined} onClick={()=>nav(key)}><Icon size={16} aria-hidden="true"/>{label}</button>)}</nav>
     {error&&<Alert>{error}</Alert>}{notice&&<Alert variant="success">{notice}</Alert>}
     {selectedSection==='dashboard'&&<>
       <div className="hc-summary-grid">{[['Total Packages',dashboard?.summary?.total_packages,Package],['Published Packages',dashboard?.summary?.published_packages,ShieldCheck],['Draft Packages',dashboard?.summary?.draft_packages,FileClock],['Inactive Packages',dashboard?.summary?.inactive_packages,ToggleLeft]].map(([label,value,Icon])=><article className="hc-summary-card" key={label}><span><Icon size={18}/>{label}</span><strong>{value??'—'}</strong></article>)}</div>
