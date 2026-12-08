@@ -27,11 +27,12 @@ const findAll = async (where = {}) => {
 };
 
 
-const findByStaffId = async (staffId) => {
+const findByStaffId = async (staffId, societyId = null) => {
 
     return await StaffTask.findAll({
         where: {
-            staffId
+            staffId,
+            ...(societyId ? { societyId } : {})
         },
         order: [
             ["createdAt", "DESC"]

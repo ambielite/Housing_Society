@@ -10,6 +10,11 @@ const findAssignableStaff = async (staffId, societyId) => {
 };
 
 const findStaffIdForUser = async (userId, societyId, employeeCode) => {
+  const staff = await findStaffIdsForUser(userId, societyId, employeeCode);
+  return staff[0] || null;
+};
+
+const findStaffIdsForUser = async (userId, societyId, employeeCode) => {
   const result = await db.query(
     `SELECT s.id
        FROM staff s
@@ -25,10 +30,10 @@ const findStaffIdForUser = async (userId, societyId, employeeCode) => {
         WHEN g.user_id = $1 AND ($3::text IS NULL OR upper(s.employee_code) = upper($3)) THEN 0
         ELSE 1
       END
-      LIMIT 1`,
+      ,s.id`,
     [userId, societyId, employeeCode || null],
   );
-  return result.rows[0] || null;
+  return result.rows.map((row) => row.id);
 };
 
 const listAssignedStaffTickets = async (staffId, userId) => {
@@ -330,6 +335,7 @@ const addRating = async ({ ticketId, ratedBy, rating, comment }) => {
 module.exports = {
   findAssignableStaff,
   findStaffIdForUser,
+  findStaffIdsForUser,
   listAssignedStaffTickets,
   findActiveAssignmentForStaff,
   findStaffUserId,

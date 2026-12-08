@@ -140,6 +140,16 @@ const getTasksByStaff = async (req, res) => {
 
 };
 
+// GET tasks assigned to the authenticated staff member only.
+const getMyTasks = async (req, res) => {
+    try {
+        const tasks = await StaffTaskService.getMyTasks(req.user);
+        res.status(200).json({ success: true, count: tasks.length, data: tasks });
+    } catch (error) {
+        res.status(403).json({ success: false, message: error.message });
+    }
+};
+
 
 // UPDATE
 const updateTask = async (req, res) => {
@@ -317,6 +327,7 @@ module.exports = {
     getAllTasks,
     getTaskById,
     getTasksByStaff,
+    getMyTasks,
     updateTask,
     startTask,
     completeTask,

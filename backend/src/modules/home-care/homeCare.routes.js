@@ -1,0 +1,57 @@
+const express=require('express');
+const multer=require('multer');
+const {authenticate,authorize}=require('../../common/authMiddleware');
+const ApiError=require('../../common/ApiError');
+const asyncHandler=require('../../common/asyncHandler');
+const controller=require('./homeCare.controller');
+const residentController=require('./residentHomeCare.controller');
+
+const router=express.Router();
+const evidenceUpload=multer({storage:multer.memoryStorage(),limits:{fileSize:50*1024*1024},fileFilter:(req,file,callback)=>{
+  if(!file.mimetype.startsWith('image/')&&!file.mimetype.startsWith('video/')) return callback(new ApiError(400,'Upload a photo or video file'));
+  callback(null,true);
+}});
+const parseEvidence=(req,res,next)=>evidenceUpload.single('file')(req,res,error=>{
+  if(error instanceof multer.MulterError)return next(new ApiError(400,error.message));
+  if(error)return next(error);next();
+});
+router.use(authenticate);
+router.get('/resident/packages',asyncHandler(residentController.packages));
+router.get('/resident/packages/:id',asyncHandler(residentController.packageDetail));
+router.get('/resident/units',asyncHandler(residentController.units));
+router.post('/resident/purchases',asyncHandler(residentController.createPurchase));
+router.get('/resident/purchases',asyncHandler(residentController.purchases));
+router.get('/resident/service-requests',asyncHandler(residentController.serviceRequests));
+router.post('/resident/service-requests',asyncHandler(residentController.createServiceRequest));
+router.get('/resident/reports',asyncHandler(controller.residentReports));
+router.get('/resident/reports/media/:mediaId',asyncHandler(controller.residentReportMedia));
+router.get('/staff/my-service-requests',asyncHandler(controller.myAssignedServiceRequests));
+router.get('/staff/service-requests/:id',asyncHandler(controller.myTaskDetail));
+router.patch('/staff/service-requests/:id/status',asyncHandler(controller.updateMyAssignedServiceRequestStatus));
+router.put('/staff/service-requests/:id/checklist',asyncHandler(controller.saveTaskChecklist));
+router.post('/staff/service-requests/:id/media',parseEvidence,asyncHandler(controller.uploadTaskMedia));
+router.delete('/staff/service-requests/:id/media/:mediaId',asyncHandler(controller.removeTaskMedia));
+router.get('/staff/media/:mediaId',asyncHandler(controller.taskMedia));
+router.post('/staff/service-requests/:id/report',asyncHandler(controller.submitTaskReport));
+router.get('/admin/dashboard',authorize('HOME_CARE_READ'),asyncHandler(controller.dashboard));
+router.get('/admin/packages',authorize('HOME_CARE_READ'),asyncHandler(controller.packages));
+router.get('/admin/packages/:id',authorize('HOME_CARE_READ'),asyncHandler(controller.packageDetail));
+router.post('/admin/packages',authorize('HOME_CARE_CREATE'),asyncHandler(controller.createPackage));
+router.patch('/admin/packages/:id',authorize('HOME_CARE_UPDATE'),asyncHandler(controller.updatePackage));
+router.patch('/admin/packages/:id/status',authorize('HOME_CARE_UPDATE'),asyncHandler(controller.packageStatus));
+router.get('/admin/packages/:id/history',authorize('HOME_CARE_READ'),asyncHandler(controller.history));
+router.get('/admin/services',authorize('HOME_CARE_READ'),asyncHandler(controller.services));
+router.post('/admin/services',authorize('HOME_CARE_CREATE'),asyncHandler(controller.createService));
+router.patch('/admin/services/:id',authorize('HOME_CARE_UPDATE'),asyncHandler(controller.updateService));
+router.get('/admin/service-requests',authorize('HOME_CARE_READ'),asyncHandler(controller.serviceRequests));
+router.get('/admin/service-requests/:id',authorize('HOME_CARE_READ'),asyncHandler(controller.serviceRequest));
+router.get('/admin/service-requests/:id/history',authorize('HOME_CARE_READ'),asyncHandler(controller.serviceRequestHistory));
+router.get('/admin/assignable-staff',authorize('HOME_CARE_READ'),asyncHandler(controller.assignableStaff));
+router.post('/admin/service-requests/:id/assign',authorize('HOME_CARE_UPDATE'),asyncHandler(controller.assignServiceRequest));
+router.patch('/admin/service-requests/:id/status',authorize('HOME_CARE_UPDATE'),asyncHandler(controller.updateServiceRequestStatus));
+router.get('/admin/reports',authorize('HOME_CARE_READ'),asyncHandler(controller.adminReports));
+router.get('/admin/reports/media/:mediaId',authorize('HOME_CARE_READ'),asyncHandler(controller.adminReportMedia));
+router.patch('/admin/reports/:reportId/review',authorize('HOME_CARE_UPDATE'),asyncHandler(controller.reviewReport));
+router.post('/admin/reports/:reportId/publish',authorize('HOME_CARE_UPDATE'),asyncHandler(controller.publishReport));
+
+module.exports=router;

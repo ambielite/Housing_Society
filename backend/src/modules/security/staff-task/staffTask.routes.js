@@ -23,6 +23,11 @@ router.get(
 // Get tasks by staff
 // IMPORTANT: Keep this before /:id
 router.get(
+    "/my",
+    controller.getMyTasks
+);
+
+router.get(
     "/staff/:staffId",
     controller.getTasksByStaff
 );

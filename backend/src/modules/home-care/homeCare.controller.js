@@ -1,0 +1,35 @@
+const ApiResponse = require('../../common/ApiResponse');
+const service = require('./homeCare.service');
+
+const dashboard = async (req,res) => ApiResponse.success(res,await service.dashboard(req.user),'Home Care dashboard loaded');
+const packages = async (req,res) => ApiResponse.success(res,await service.listPackages(req.user,req.query),'Home Care packages loaded');
+const packageDetail = async (req,res) => ApiResponse.success(res,await service.packageDetail(req.user,req.params.id),'Home Care package loaded');
+const createPackage = async (req,res) => ApiResponse.success(res,await service.savePackage(req.user,null,req.body),'Home Care package created',201);
+const updatePackage = async (req,res) => ApiResponse.success(res,await service.savePackage(req.user,req.params.id,req.body),'Home Care package updated');
+const packageStatus = async (req,res) => ApiResponse.success(res,await service.changeStatus(req.user,req.params.id,req.body.status),'Home Care package status updated');
+const services = async (req,res) => ApiResponse.success(res,await service.listServices(req.user,req.query),'Home Care services loaded');
+const createService = async (req,res) => ApiResponse.success(res,await service.createService(req.user,req.body),'Home Care service created',201);
+const updateService = async (req,res) => ApiResponse.success(res,await service.updateService(req.user,req.params.id,req.body),'Home Care service updated');
+const history = async (req,res) => ApiResponse.success(res,await service.history(req.user,req.params.id),'Home Care package history loaded');
+const serviceRequests = async (req,res) => ApiResponse.success(res,await service.listServiceRequests(req.user,req.query),'Home Care service requests loaded');
+const serviceRequest = async (req,res) => ApiResponse.success(res,await service.getServiceRequest(req.user,req.params.id),'Home Care service request loaded');
+const serviceRequestHistory = async (req,res) => ApiResponse.success(res,await service.getServiceRequestHistory(req.user,req.params.id),'Home Care request history loaded');
+const updateServiceRequestStatus = async (req,res) => ApiResponse.success(res,await service.updateServiceRequestStatus(req.user,req.params.id,req.body),'Home Care request status updated');
+const assignableStaff = async (req,res) => ApiResponse.success(res,await service.listAssignableStaff(req.user),'Eligible Home Care staff loaded');
+const assignServiceRequest = async (req,res) => ApiResponse.success(res,await service.assignServiceRequest(req.user,req.params.id,req.body),'Home Care request assigned to staff');
+const myAssignedServiceRequests = async (req,res) => ApiResponse.success(res,await service.getMyAssignedServiceRequests(req.user),'Assigned Home Care requests loaded');
+const updateMyAssignedServiceRequestStatus = async (req,res) => ApiResponse.success(res,await service.updateMyAssignedServiceRequestStatus(req.user,req.params.id,req.body),'Home Care task status updated');
+const myTaskDetail = async (req,res) => ApiResponse.success(res,await service.getMyHomeCareTaskDetail(req.user,req.params.id),'Assigned Home Care task loaded');
+const saveTaskChecklist = async (req,res) => ApiResponse.success(res,await service.saveMyHomeCareChecklist(req.user,req.params.id,req.body),'Home Care checklist saved');
+const submitTaskReport = async (req,res) => ApiResponse.success(res,await service.submitMyHomeCareReport(req.user,req.params.id,req.body),'Inspection report submitted for review',201);
+const uploadTaskMedia = async (req,res) => ApiResponse.success(res,await service.uploadMyHomeCareMedia(req.user,req.params.id,req.file,req.body),'Task evidence uploaded',201);
+const removeTaskMedia = async (req,res) => ApiResponse.success(res,await service.removeMyHomeCareMedia(req.user,req.params.id,req.params.mediaId),'Task evidence removed');
+const taskMedia = async (req,res) => { const media=await service.resolveMyHomeCareMediaPath(req.user,req.params.mediaId); return res.type(media.mime_type).sendFile(media.path); };
+const adminReports = async (req,res) => ApiResponse.success(res,await service.listAdminInspectionReports(req.user),'Home Care reports loaded');
+const reviewReport = async (req,res) => ApiResponse.success(res,await service.reviewInspectionReport(req.user,req.params.reportId,req.body),'Inspection report reviewed');
+const publishReport = async (req,res) => ApiResponse.success(res,await service.publishInspectionReport(req.user,req.params.reportId),'Inspection report published to resident');
+const residentReports = async (req,res) => ApiResponse.success(res,await service.listResidentInspectionReports(req.user),'Published Home Care reports loaded');
+const residentReportMedia = async (req,res) => { const media=await service.resolveReportMediaPath(req.user,req.params.mediaId,{resident:true}); return res.type(media.mime_type).sendFile(media.path); };
+const adminReportMedia = async (req,res) => { const media=await service.resolveReportMediaPath(req.user,req.params.mediaId,{admin:true}); return res.type(media.mime_type).sendFile(media.path); };
+
+module.exports={dashboard,packages,packageDetail,createPackage,updatePackage,packageStatus,services,createService,updateService,history,serviceRequests,serviceRequest,serviceRequestHistory,updateServiceRequestStatus,assignableStaff,assignServiceRequest,myAssignedServiceRequests,updateMyAssignedServiceRequestStatus,myTaskDetail,saveTaskChecklist,submitTaskReport,uploadTaskMedia,removeTaskMedia,taskMedia,adminReports,reviewReport,publishReport,residentReports,residentReportMedia,adminReportMedia};

@@ -24,9 +24,9 @@ import '../../visitors/screens/resident_visitors_screen.dart';
 import '../../../staff/screens/domestic_helpers_screen.dart';
 import '../../../insurance_offers/screens/insurance_offers_screen.dart';
 import '../../community/screens/resident_community_screen.dart';
+import '../../../home_care/screens/resident_home_care_screen.dart';
 import '../data/resident_dashboard_api.dart';
 import '../../profile/screens/resident_profile_screen.dart';
-import '../../widgets/resident_back_button.dart';
 
 const _configuredResidentApiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
@@ -44,6 +44,7 @@ enum _ResidentSection {
   complaints,
   insuranceOffers,
   community,
+  homeCare,
   profile,
 }
 
@@ -1772,6 +1773,11 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
                   _ResidentSection.community => ResidentCommunityScreen(
                     accessToken: widget.user.accessToken,
                     onBack: _handleBack,
+                  ),
+                  _ResidentSection.homeCare => ResidentHomeCareScreen(
+                    user: widget.user,
+                    onBack: _handleBack,
+                    onOpenPayments: () => _selectTab(1),
                   ),
                   _ResidentSection.amenities => ResidentAmenitiesScreen(
                     user: widget.user,
@@ -3517,6 +3523,13 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           onTap: _openCommunity,
         ),
         _action(
+          Icons.home_repair_service_outlined,
+          'Home Care',
+          const Color(0xFFE8F1FF),
+          const Color(0xFF3867B1),
+          onTap: _openHomeCare,
+        ),
+        _action(
           Icons.notifications_active_outlined,
           'Notifications',
           const Color(0xFFEAF0FF),
@@ -3606,6 +3619,10 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
 
   void _openCommunity() {
     _navigateTo(_ResidentSection.community, 0);
+  }
+
+  void _openHomeCare() {
+    _navigateTo(_ResidentSection.homeCare, 0);
   }
 
   void _openDomesticHelpers() {

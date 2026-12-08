@@ -44,6 +44,7 @@ const DocumentVaultPage = lazy(() => import('../../features/document-vault/pages
 const DocumentDetailPage = lazy(() => import('../../features/document-vault/pages/DocumentDetailPage'));
 const UtilityMeterManagementPage = lazy(() => import('../../features/utilities/pages/UtilityMeterManagementPage'));
 const InsuranceManagementPage = lazy(() => import('../../features/insurance/pages/InsuranceManagementPage'));
+const HomeCarePage = lazy(() => import('../../features/homeCare/pages/HomeCarePage'));
 // Nikhil's housing-management modules use the legacy /api namespace.
 const SocietyListPage = lazy(() => import('../../features/societies/pages/SocietyListPage'));
 const SettingsPage = lazy(() => import('../../features/settings/pages/SettingsPage'));
@@ -346,6 +347,9 @@ export default function AppRoutes() {
 
             <Route element={<ProtectedRoute permission="INSURANCE_READ" />}>
               <Route path="/insurance" element={<InsuranceManagementPage />} />
+            </Route>
+            <Route element={<ProtectedRoute permission="HOME_CARE_READ" />}>
+              <Route path="/home-care/:section" element={<HomeCarePage />} />
             </Route>
 
 

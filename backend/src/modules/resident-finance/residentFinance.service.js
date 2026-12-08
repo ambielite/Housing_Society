@@ -302,6 +302,9 @@ exports.verifyRazorpayPayment = async (user, paymentId, details) => {
   if (!payment) throw fail('Payment not found', 404);
   const invoice = await Invoice.findOne({ where: { id: payment.invoiceId, societyId: user.societyId } });
   if (!invoice || !invoiceIsAuthorized(invoice, resident, responsibilities)) throw fail('Payment not found', 404);
+  if (['FAILED', 'CANCELLED'].includes(payment.status)) {
+    return { status: payment.status, duplicate: true, payment };
+  }
   if (['SUCCESS', 'VERIFIED'].includes(payment.status) && payment.journalId) {
     return { status: payment.status, duplicate: true, payment };
   }
@@ -317,6 +320,10 @@ exports.verifyRazorpayPayment = async (user, paymentId, details) => {
   ]);
   if (gatewayPayment.order_id !== payment.gatewayOrderId || Number(gatewayPayment.amount) !== Math.round(Number(payment.amount) * 100) || gatewayPayment.currency !== 'INR') {
     throw fail('Razorpay payment details do not match the invoice payment', 409);
+  }
+  if (gatewayPayment.status === 'failed') {
+    await payment.update({ status: 'FAILED', gatewayTransactionId: gatewayPayment.id, remarks: 'Payment gateway reported failure' });
+    return { status: 'FAILED', duplicate: false, payment };
   }
   if (gatewayPayment.status !== 'captured' || order.status !== 'paid') {
     if (['INITIATED', 'PENDING'].includes(payment.status)) await payment.update({ status: 'PENDING', gatewayTransactionId: gatewayPayment.id });

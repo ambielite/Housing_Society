@@ -1,0 +1,25 @@
+import api from '../../../lib/axios';
+
+const unwrap=(response)=>response.data.data;
+export const getDashboard=()=>api.get('/home-care/admin/dashboard').then(unwrap);
+export const listPackages=(params={})=>api.get('/home-care/admin/packages',{params}).then(unwrap);
+export const getPackage=(id)=>api.get(`/home-care/admin/packages/${id}`).then(unwrap);
+export const createPackage=(payload)=>api.post('/home-care/admin/packages',payload).then(unwrap);
+export const updatePackage=(id,payload)=>api.patch(`/home-care/admin/packages/${id}`,payload).then(unwrap);
+export const changePackageStatus=(id,status)=>api.patch(`/home-care/admin/packages/${id}/status`,{status}).then(unwrap);
+export const getHistory=(id)=>api.get(`/home-care/admin/packages/${id}/history`).then(unwrap);
+export const listServices=(params={})=>api.get('/home-care/admin/services',{params}).then(unwrap);
+export const createService=(payload)=>api.post('/home-care/admin/services',payload).then(unwrap);
+export const updateService=(id,payload)=>api.patch(`/home-care/admin/services/${id}`,payload).then(unwrap);
+export const listServiceRequests=(params={})=>api.get('/home-care/admin/service-requests',{params}).then(unwrap);
+export const getServiceRequest=(id)=>api.get(`/home-care/admin/service-requests/${id}`).then(unwrap);
+export const getServiceRequestHistory=(id)=>api.get(`/home-care/admin/service-requests/${id}/history`).then(unwrap);
+export const updateServiceRequestStatus=(id,payload)=>api.patch(`/home-care/admin/service-requests/${id}/status`,payload).then(unwrap);
+export const listAssignableStaff=()=>api.get('/home-care/admin/assignable-staff').then(unwrap);
+export const assignServiceRequest=(id,payload)=>api.post(`/home-care/admin/service-requests/${id}/assign`,payload).then(unwrap);
+export const listMyAssignedServiceRequests=()=>api.get('/home-care/staff/my-service-requests').then(unwrap);
+export const updateMyServiceRequestStatus=(id,payload)=>api.patch(`/home-care/staff/service-requests/${id}/status`,payload).then(unwrap);
+export const listInspectionReports=()=>api.get('/home-care/admin/reports').then(unwrap);
+export const reviewInspectionReport=(id,payload)=>api.patch(`/home-care/admin/reports/${id}/review`,payload).then(unwrap);
+export const publishInspectionReport=(id)=>api.post(`/home-care/admin/reports/${id}/publish`).then(unwrap);
+export const getAdminReportMedia=(id)=>api.get(`/home-care/admin/reports/media/${id}`,{responseType:'blob'}).then(response=>response.data);

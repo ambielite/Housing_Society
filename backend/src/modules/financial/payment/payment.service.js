@@ -843,6 +843,45 @@ const completePayment = async (
             transaction
         );
 
+        // Home Care entitlements are activated only in the same trusted,
+        // journal-posting transaction that fully pays their linked invoice.
+        // A partial payment remains pending; repeated callbacks cannot activate
+        // a purchase twice because the pending status is matched atomically.
+        if (invoice.status === "PAID") {
+            const [homeCareSchema] = await sequelize.query(
+                "SELECT to_regclass('public.home_care_purchases') AS table_name",
+                { transaction }
+            );
+            if (homeCareSchema?.[0]?.table_name) {
+                await sequelize.query(
+                `WITH activated AS (
+                 UPDATE home_care_purchases
+                    SET status = CASE WHEN purchase_type = 'SUBSCRIPTION' THEN 'ACTIVE' ELSE 'PAID_READY' END,
+                        starts_at = now(),
+                        expires_at = CASE
+                            WHEN purchase_type = 'ONE_TIME' THEN now() + make_interval(days => validity_days)
+                            WHEN billing_option = 'MONTHLY' THEN now() + interval '1 month'
+                            ELSE now() + interval '1 year'
+                        END,
+                        updated_at = now()
+                  WHERE invoice_id = :invoiceId
+                    AND society_id = :societyId
+                    AND status = 'PAYMENT_PENDING'
+                    RETURNING id,society_id,resident_id,package_snapshot,status
+                 )
+                 INSERT INTO notifications
+                    (society_id,user_id,channel,notification_type,title,subject,message,data,reference_type,reference_id,priority,status,is_read,sent_at,delivered_at,created_at,updated_at)
+                 SELECT a.society_id,r.user_id,'IN_APP','OPERATIONAL','Home Care plan activated','Home Care plan activated',
+                    'Your payment is verified and ' || COALESCE(a.package_snapshot->>'name','Home Care') || ' is now active.',
+                    jsonb_build_object('purchaseId',a.id,'status',a.status),
+                    'HOME_CARE_PURCHASE',a.id,'MEDIUM','SENT',false,now(),now(),now(),now()
+                   FROM activated a JOIN residents r ON r.id=a.resident_id
+                  WHERE r.user_id IS NOT NULL`,
+                    { replacements: { invoiceId: invoice.id, societyId: invoice.societyId }, transaction }
+                );
+            }
+        }
+
         // Amenity reservations become confirmed only after their complete
         // invoice has been paid. Keep this update in the same transaction as
         // the invoice and payment posting so all clients observe one result.

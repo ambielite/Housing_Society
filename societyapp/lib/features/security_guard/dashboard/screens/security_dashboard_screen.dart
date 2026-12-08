@@ -3,7 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:camera/camera.dart' as camera_plugin;
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:housing_society_app/app/session_manager.dart';
 
@@ -58,6 +61,41 @@ String? _imageUrl(Object? value) {
   return uri.hasScheme
       ? uri.toString()
       : Uri.parse(_apiBaseUrl).resolve(path).toString();
+}
+
+String _homeCareMimeType(String filename) {
+  final extension = filename.split('.').last.toLowerCase();
+  return switch (extension) {
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'png' => 'image/png',
+    'webp' => 'image/webp',
+    'mp4' => 'video/mp4',
+    'mov' => 'video/quicktime',
+    'webm' => 'video/webm',
+    _ => 'application/octet-stream',
+  };
+}
+
+String _homeCareUploadName(XFile file, {required bool capturedPhoto, required bool capturedVideo}) {
+  if (!capturedPhoto && !capturedVideo) return file.name;
+  final mimeType = file.mimeType ?? _homeCareMimeType(file.name);
+  final extension = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
+  final validExtension = capturedPhoto
+      ? {'jpg', 'jpeg', 'png', 'webp'}.contains(extension)
+      : {'mp4', 'mov', 'webm'}.contains(extension);
+  final suffix = validExtension
+      ? extension
+      : capturedPhoto
+      ? 'jpg'
+      : mimeType == 'video/quicktime'
+      ? 'mov'
+      : mimeType == 'video/webm'
+      ? 'webm'
+      : 'mp4';
+  final now = DateTime.now();
+  final stamp = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
+      '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
+  return '${capturedPhoto ? 'Photo' : 'Video'}_$stamp.$suffix';
 }
 
 /// Routes residents to their existing home and opens the security dashboard
@@ -634,6 +672,672 @@ class _SecurityHomeState extends State<_SecurityHome>
       );
     }
   }
+
+  Future<void> _openMyAssignedTasks() async {
+    var future = _GuardApi.loadMyAssignedTasks(widget.user);
+    var isRefreshingTasks = false;
+    List<Map<String, dynamic>> visibleTasks = const [];
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Future<void> refreshTasks() async {
+            if (isRefreshingTasks) return;
+            isRefreshingTasks = true;
+            final nextFuture = _GuardApi.loadMyAssignedTasks(
+              widget.user,
+              forceRefresh: true,
+            );
+            setSheetState(() {
+              future = nextFuture;
+            });
+            try {
+              final refreshedTasks = await nextFuture;
+              if (sheetContext.mounted) {
+                setSheetState(() {
+                  visibleTasks = refreshedTasks;
+                  future = Future.value(refreshedTasks);
+                });
+              }
+            } catch (error) {
+              if (sheetContext.mounted) {
+                setSheetState(() {
+                  future = Future.value(visibleTasks);
+                });
+                ScaffoldMessenger.of(sheetContext).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      error.toString().replaceFirst('Exception: ', ''),
+                    ),
+                  ),
+                );
+              }
+            } finally {
+              if (sheetContext.mounted) {
+                setSheetState(() => isRefreshingTasks = false);
+              }
+            }
+          }
+
+          void updateTaskStatusLocally(String taskId, String status) {
+            visibleTasks = visibleTasks
+                .map((item) => item['id']?.toString() == taskId
+                    ? {...item, 'status': status}
+                    : item)
+                .toList();
+            setSheetState(() {
+              future = Future.value(visibleTasks);
+            });
+          }
+
+          return SafeArea(
+          child: Container(
+            height: MediaQuery.sizeOf(context).height * .78,
+            decoration: const BoxDecoration(
+              color: Color(0xFFF5F7FB),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 12, 12),
+                  child: Row(children: [
+                    const Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('My Assigned Tasks', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                        SizedBox(height: 3),
+                        Text('Tasks assigned to your staff account', style: TextStyle(fontSize: 12, color: AppColors.ink)),
+                      ],
+                    )),
+                    IconButton(
+                      tooltip: 'Refresh tasks',
+                      onPressed: isRefreshingTasks ? null : () => unawaited(refreshTasks()),
+                      icon: isRefreshingTasks
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.refresh_rounded),
+                    ),
+                    IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close_rounded)),
+                  ]),
+                ),
+                Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: future,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done && visibleTasks.isEmpty) {
+                      return const Center(child: CircularProgressIndicator(color: AppColors.indigo));
+                    }
+                    if (snapshot.hasError && visibleTasks.isEmpty) {
+                      return Center(child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.cloud_off_rounded, color: AppColors.ink, size: 36),
+                          const SizedBox(height: 10),
+                          Text(snapshot.error.toString().replaceFirst('Exception: ', ''), textAlign: TextAlign.center, style: const TextStyle(color: AppColors.ink)),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(onPressed: () => unawaited(refreshTasks()), icon: const Icon(Icons.refresh_rounded), label: const Text('Try again')),
+                        ]),
+                      ));
+                    }
+                    final tasks = snapshot.connectionState == ConnectionState.done
+                        ? snapshot.data ?? const <Map<String, dynamic>>[]
+                        : visibleTasks;
+                    visibleTasks = tasks;
+                    if (tasks.isEmpty) {
+                      return const Center(child: Padding(
+                        padding: EdgeInsets.all(28),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.task_alt_rounded, size: 44, color: Color(0xFF9AA4B4)),
+                          SizedBox(height: 10),
+                          Text('No assigned tasks', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                          SizedBox(height: 5),
+                          Text('Tasks assigned to you will appear here.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.ink)),
+                        ]),
+                      ));
+                    }
+                    return ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      itemCount: tasks.length,
+                      separatorBuilder: (context, index) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final task = tasks[index];
+                        final isHomeCare = task['home_care_request'] == true;
+                        final due = DateTime.tryParse('${task['scheduled_visit_at'] ?? task['dueDate'] ?? task['due_date'] ?? ''}');
+                        final reportRejected = task['latest_report_status'] == 'REJECTED';
+                        final status = reportRejected
+                            ? 'REPORT REJECTED'
+                            : '${task['status'] ?? 'ASSIGNED'}'.replaceAll('_', ' ');
+                        return Container(
+                          padding: const EdgeInsets.all(15),
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE8ECF3))),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Row(children: [
+                              Expanded(child: Text('${isHomeCare ? task['service_name'] ?? 'Home Care service' : task['title'] ?? 'Assigned task'}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink))),
+                              Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: reportRejected ? const Color(0xFFFFE9E7) : const Color(0xFFEEF0FF), borderRadius: BorderRadius.circular(20)), child: Text(status, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: reportRejected ? const Color(0xFFB42318) : AppColors.indigo))),
+                            ]),
+                            if ('${task['description'] ?? ''}'.trim().isNotEmpty) ...[
+                              const SizedBox(height: 7),
+                              Text('${task['description']}', style: const TextStyle(height: 1.35, color: AppColors.ink)),
+                            ],
+                            if (isHomeCare) ...[
+                              const SizedBox(height: 7),
+                              Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(color: const Color(0xFFF5F7FB), borderRadius: BorderRadius.circular(10)),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              if ('${task['resident_name'] ?? ''}'.trim().isNotEmpty)
+                              Text('Resident  ${task['resident_name']}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                              if ([task['society_name'], task['tower_name'], task['unit_number']].any((value) => value != null && '$value'.trim().isNotEmpty)) ...[
+                              if ('${task['resident_name'] ?? ''}'.trim().isNotEmpty) const SizedBox(height: 3),
+                              Text('Location  ${[task['society_name'], task['tower_name'], task['unit_number']].where((value) => value != null && '$value'.trim().isNotEmpty).join(' / ')}', style: const TextStyle(fontSize: 12, color: AppColors.ink)),
+                              ],
+                              if ('${task['reference'] ?? ''}'.trim().isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text('Request  ${task['reference']}', style: const TextStyle(fontSize: 12, color: AppColors.ink)),
+                              ],
+                              ]),
+                              ),
+                              if (reportRejected && '${task['latest_report_review_reason'] ?? ''}'.trim().isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                                Text('Admin feedback: ${task['latest_report_review_reason']}', style: const TextStyle(fontSize: 12, color: Color(0xFF9A5B00))),
+                              ],
+                              if ('${task['assignment_notes'] ?? ''}'.trim().isNotEmpty) ...[
+                                const SizedBox(height: 5),
+                                Text('Assignment notes: ${task['assignment_notes']}', style: const TextStyle(fontSize: 12, color: AppColors.ink)),
+                              ],
+                              Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                                onPressed: () => _openHomeCareTask(task, sheetContext, () => unawaited(refreshTasks())),
+                                icon: const Icon(Icons.assignment_outlined, size: 17),
+                                label: const Text('Open task'),
+                              )),
+                            ],
+                            const SizedBox(height: 10),
+                            Wrap(spacing: 14, runSpacing: 6, children: [
+                              _taskMeta(Icons.flag_outlined, '${task['priority'] ?? 'MEDIUM'} priority'),
+                              if (due != null) _taskMeta(Icons.schedule_rounded, due.toLocal().toString().substring(0, 16)),
+                            ]),
+                            if (isHomeCare && ['ASSIGNED', 'ACCEPTED_BY_STAFF'].contains('${task['status']}')) ...[
+                              const SizedBox(height: 12),
+                              Align(alignment: Alignment.centerRight, child: FilledButton(
+                                onPressed: () async {
+                                  final nextStatus = task['status'] == 'ASSIGNED' ? 'ACCEPTED_BY_STAFF' : 'IN_PROGRESS';
+                                  try {
+                                    await _GuardApi.updateMyHomeCareTaskStatus(widget.user, '${task['id']}', nextStatus);
+                                    if (sheetContext.mounted) {
+                                      updateTaskStatusLocally('${task['id']}', nextStatus);
+                                    }
+                                  } catch (error) {
+                                    if (sheetContext.mounted) ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+                                  }
+                                },
+                                child: Text(task['status'] == 'ASSIGNED' ? 'Accept task' : 'Start work'),
+                              )),
+                            ],
+                          ]),
+                        );
+                      },
+                    );
+                  },
+                )),
+              ],
+            ),
+          ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openHomeCareTask(Map<String, dynamic> task, BuildContext sheetContext, VoidCallback refreshTasks) async {
+    final requestId = '${task['id'] ?? ''}';
+    if (requestId.isEmpty) return;
+    try {
+      final detail = await _GuardApi.loadHomeCareTask(widget.user, requestId);
+      if (!mounted || !sheetContext.mounted) return;
+      final rawTaskStatus = '${detail['status'] ?? ''}';
+      final reports = (detail['reports'] as List? ?? const []);
+      final latestReportRejected = reports.isNotEmpty && '${reports.first['status'] ?? ''}' == 'REJECTED';
+      final taskStatus = latestReportRejected && rawTaskStatus == 'WORK_SUBMITTED'
+          ? 'REWORK_REQUIRED'
+          : rawTaskStatus;
+      final canEditWork = ['ACCEPTED_BY_STAFF', 'IN_PROGRESS', 'REWORK_REQUIRED'].contains(taskStatus);
+      final canSubmitReport = ['IN_PROGRESS', 'REWORK_REQUIRED'].contains(taskStatus);
+      final items = (detail['checklist'] as List? ?? const []).whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+      final outcomes = <String, String>{for (final item in items) '${item['id']}': '${item['outcome'] ?? 'OK'}'};
+      String? evidenceChecklistItemId = items.isEmpty ? null : '${items.first['id']}';
+      final observations = <String, TextEditingController>{for (final item in items) '${item['id']}': TextEditingController(text: '${item['observation'] ?? ''}')};
+      final summary = TextEditingController();
+      final followUp = TextEditingController();
+      final taskMessenger = ScaffoldMessenger.of(sheetContext);
+      var saving = false;
+      var uploadingEvidence = false;
+      final attachedEvidence = (detail['media'] as List? ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      final removingEvidenceIds = <String>{};
+      var reportSubmitted = false;
+      await showModalBottomSheet<void>(
+        context: sheetContext,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (context) => StatefulBuilder(builder: (context, setStateSheet) => SafeArea(
+          child: Container(
+            height: MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom,
+            decoration: const BoxDecoration(color: Color(0xFFF5F7FB), borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+            child: Column(children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 10, 12, 16),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  border: Border(bottom: BorderSide(color: Color(0xFFE6EAF1))),
+                ),
+                child: Column(children: [
+                  Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0xFFD5DCE8), borderRadius: BorderRadius.circular(4))),
+                  const SizedBox(height: 12),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${task['service_name'] ?? 'Home Care task'}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                      const SizedBox(height: 4),
+                      Text('${task['reference'] ?? ''}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                    ])),
+                    IconButton(visualDensity: VisualDensity.compact, tooltip: 'Close task', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(color: latestReportRejected ? const Color(0xFFFFE9E7) : const Color(0xFFEEF0FF), borderRadius: BorderRadius.circular(20)),
+                      child: Text(latestReportRejected ? 'REPORT REJECTED' : taskStatus.replaceAll('_', ' '), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: latestReportRejected ? const Color(0xFFB42318) : AppColors.indigo)),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(child: Text(
+                      '${task['resident_name'] ?? ''}  |  ${[task['society_name'], task['tower_name'], task['unit_number']].where((v) => v != null && '$v'.isNotEmpty).join(' / ')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: AppColors.ink),
+                    )),
+                  ]),
+                ]),
+              ),
+              Expanded(child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                children: [
+                if (reports.isNotEmpty && '${reports.first['review_reason'] ?? ''}'.trim().isNotEmpty) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: const Color(0xFFFFF4DF), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFFFE2A8))),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Admin feedback', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF805300))),
+                      const SizedBox(height: 4),
+                      Text('${reports.first['review_reason']}', style: const TextStyle(height: 1.35, color: AppColors.ink)),
+                    ]),
+                  ),
+                  const SizedBox(height: 18),
+                ],
+                const Text('Inspection checklist', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.ink)),
+                const SizedBox(height: 4),
+                Text(items.isEmpty ? 'Add photo or video evidence, then complete the report below.' : 'Record an outcome and notes for each item.', style: const TextStyle(fontSize: 12, color: AppColors.ink)),
+                if (items.isEmpty) const SizedBox(height: 12),
+                ...items.map((item) {
+                  final id = '${item['id']}';
+                  return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${item['label']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    DropdownButtonFormField<String>(value: outcomes[id], decoration: const InputDecoration(labelText: 'Outcome'), items: const [DropdownMenuItem(value: 'OK', child: Text('OK')), DropdownMenuItem(value: 'ISSUE_FOUND', child: Text('Issue found')), DropdownMenuItem(value: 'NOT_ACCESSIBLE', child: Text('Not accessible')), DropdownMenuItem(value: 'NOT_APPLICABLE', child: Text('Not applicable'))], onChanged: saving || !canEditWork ? null : (value) { if (value != null) setStateSheet(() => outcomes[id] = value); }),
+                    TextField(
+                      controller: observations[id],
+                      enabled: !saving && canEditWork,
+                      minLines: 1,
+                      maxLines: null,
+                      keyboardType: TextInputType.multiline,
+                      decoration: const InputDecoration(
+                        labelText: 'Observation / notes',
+                        alignLabelWithHint: true,
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(vertical: 8),
+                      ),
+                    ),
+                    if (item['evidence_required'] == true) const Text('Photo or video evidence required', style: TextStyle(color: AppColors.indigo, fontSize: 12)),
+                  ])));
+                }),
+                if (items.isNotEmpty) DropdownButtonFormField<String>(isExpanded: true, value: evidenceChecklistItemId, decoration: const InputDecoration(labelText: 'Attach evidence to checklist item'), items: items.map((item) => DropdownMenuItem(value: '${item['id']}', child: Text('${item['label']}', maxLines: 1, overflow: TextOverflow.ellipsis))).toList(), onChanged: saving || !canEditWork ? null : (value) => setStateSheet(() => evidenceChecklistItemId = value)),
+                const SizedBox(height: 14),
+                const Text('Evidence', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.ink)),
+                const SizedBox(height: 7),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: saving || uploadingEvidence || !canEditWork
+                      ? null
+                      : () async {
+                          final capture =
+                              await showModalBottomSheet<_HomeCareEvidenceCapture>(
+                            context: context,
+                            builder: (pickerContext) => SafeArea(
+                              child: Wrap(
+                                children: [
+                                  ListTile(
+                                    leading: const Icon(Icons.photo_camera),
+                                    title: const Text('Take photo'),
+                                    onTap: () => Navigator.pop(
+                                      pickerContext,
+                                      _HomeCareEvidenceCapture.photo,
+                                    ),
+                                  ),
+                                  ListTile(
+                                    leading: const Icon(
+                                      Icons.video_camera_back,
+                                    ),
+                                    title: const Text('Record video'),
+                                    onTap: () => Navigator.pop(
+                                      pickerContext,
+                                      _HomeCareEvidenceCapture.video,
+                                    ),
+                                  ),
+                                  ListTile(
+                                    leading: const Icon(Icons.photo_library),
+                                    title: const Text(
+                                      'Choose photo or video',
+                                    ),
+                                    onTap: () => Navigator.pop(
+                                      pickerContext,
+                                      _HomeCareEvidenceCapture.gallery,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                          if (capture == null || !context.mounted) return;
+
+                          setStateSheet(() => uploadingEvidence = true);
+                          try {
+                            final picker = ImagePicker();
+                            final XFile? media = switch (capture) {
+                              _HomeCareEvidenceCapture.photo =>
+                                await _captureHomeCareEvidence(
+                                  context,
+                                  recordVideo: false,
+                                ),
+                              _HomeCareEvidenceCapture.video =>
+                                await _captureHomeCareEvidence(
+                                  context,
+                                  recordVideo: true,
+                                ),
+                              _HomeCareEvidenceCapture.gallery =>
+                                await picker.pickMedia(),
+                            };
+                            if (media == null) return;
+                            final uploadName = _homeCareUploadName(
+                              media,
+                              capturedPhoto: capture == _HomeCareEvidenceCapture.photo,
+                              capturedVideo: capture == _HomeCareEvidenceCapture.video,
+                            );
+                            final detectedMimeType = media.mimeType ?? _homeCareMimeType(media.name);
+                            const supportedEvidenceTypes = {
+                              'image/jpeg', 'image/png', 'image/webp',
+                              'video/mp4', 'video/quicktime', 'video/webm',
+                            };
+                            final uploadMimeType = capture == _HomeCareEvidenceCapture.gallery && supportedEvidenceTypes.contains(detectedMimeType)
+                                ? detectedMimeType
+                                : _homeCareMimeType(uploadName);
+
+                            final savedMedia = await _GuardApi.uploadHomeCareMedia(
+                              widget.user,
+                              requestId,
+                              media,
+                              checklistItemId: evidenceChecklistItemId,
+                              filename: uploadName,
+                              mimeType: uploadMimeType,
+                            );
+                            if (context.mounted) {
+                              setStateSheet(() {
+                                attachedEvidence.insert(0, {
+                                  ...savedMedia,
+                                  'checklist_label': items.firstWhere(
+                                    (item) =>
+                                        '${item['id']}' ==
+                                        evidenceChecklistItemId,
+                                    orElse: () => <String, dynamic>{},
+                                  )['label'],
+                                });
+                              });
+                              taskMessenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    '$uploadName uploaded and attached to this report.',
+                                  ),
+                                ),
+                              );
+                            }
+                          } catch (error) {
+                            if (context.mounted) {
+                              taskMessenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    error.toString().replaceFirst(
+                                      'Exception: ',
+                                      '',
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (context.mounted) {
+                              setStateSheet(
+                                () => uploadingEvidence = false,
+                              );
+                            }
+                          }
+                        },
+                  icon: uploadingEvidence
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.add_a_photo_outlined),
+                  label: Text(
+                    uploadingEvidence
+                        ? 'Uploading evidence…'
+                        : latestReportRejected
+                        ? 'Add photo / video for resubmission'
+                        : 'Add photo / video evidence',
+                  ),
+                ),
+                if (attachedEvidence.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Attached evidence',
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF0FF),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '${attachedEvidence.length}',
+                          style: const TextStyle(color: AppColors.indigo, fontSize: 11, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ...attachedEvidence.map(
+                    (evidence) => _HomeCareEvidencePreview(
+                      evidence: evidence,
+                      accessToken: widget.user.accessToken,
+                      canRemove: canEditWork && !saving && !uploadingEvidence,
+                      isRemoving: removingEvidenceIds.contains('${evidence['id']}'),
+                      onRemove: () async {
+                        final evidenceId = '${evidence['id'] ?? ''}';
+                        if (evidenceId.isEmpty || removingEvidenceIds.contains(evidenceId)) return;
+                        setStateSheet(() => removingEvidenceIds.add(evidenceId));
+                        try {
+                          await _GuardApi.removeHomeCareMedia(widget.user, requestId, evidenceId);
+                          if (!context.mounted) return;
+                          setStateSheet(() {
+                            attachedEvidence.removeWhere((item) => '${item['id']}' == evidenceId);
+                            removingEvidenceIds.remove(evidenceId);
+                          });
+                          taskMessenger.showSnackBar(const SnackBar(content: Text('Evidence removed from this report.')));
+                        } catch (error) {
+                          if (context.mounted) {
+                            setStateSheet(() => removingEvidenceIds.remove(evidenceId));
+                            taskMessenger.showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))));
+                          }
+                        }
+                      },
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                TextField(
+                  controller: summary,
+                  enabled: !saving,
+                  onChanged: (_) => setStateSheet(() {}),
+                  minLines: 3,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: 'Inspection summary',
+                    alignLabelWithHint: true,
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.all(14),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFDCE3EF))),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.indigo, width: 1.5)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: followUp,
+                  enabled: !saving,
+                  onChanged: (_) => setStateSheet(() {}),
+                  minLines: 2,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: 'Recommended follow-up actions',
+                    alignLabelWithHint: true,
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.all(14),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFDCE3EF))),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.indigo, width: 1.5)),
+                  ),
+                ),
+              ])),
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Color(0xFFE6EAF1))),
+                ),
+                child: Row(children: [
+                Expanded(child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                    backgroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: saving || !canEditWork ? null : () async {
+                    setStateSheet(() => saving = true);
+                    try {
+                      await _GuardApi.saveHomeCareChecklist(widget.user, requestId, items.map((item) => {'itemId': item['id'], 'outcome': outcomes['${item['id']}'], 'observation': observations['${item['id']}']?.text.trim()}).toList());
+                      if (sheetContext.mounted) taskMessenger.showSnackBar(const SnackBar(content: Text('Checklist saved.')));
+                    } catch (error) {
+                      if (sheetContext.mounted) taskMessenger.showSnackBar(SnackBar(content: Text('$error')));
+                    } finally {
+                      if (context.mounted) setStateSheet(() => saving = false);
+                    }
+                  },
+                  child: const Text('Save checklist'),
+                )),
+                const SizedBox(width: 8),
+                Expanded(child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: saving || uploadingEvidence || !canSubmitReport || summary.text.trim().isEmpty ? null : () async {
+                    setStateSheet(() => saving = true);
+                    try {
+                      await _GuardApi.saveHomeCareChecklist(widget.user, requestId, items.map((item) => {'itemId': item['id'], 'outcome': outcomes['${item['id']}'], 'observation': observations['${item['id']}']?.text.trim()}).toList());
+                      await _GuardApi.submitHomeCareReport(widget.user, requestId, summary.text.trim(), followUp.text.trim());
+                      reportSubmitted = true;
+                      if (context.mounted) Navigator.of(context).pop();
+                      if (sheetContext.mounted) taskMessenger.showSnackBar(const SnackBar(content: Text('Report sent to the administrator for review.')));
+                    } catch (error) {
+                      if (sheetContext.mounted) taskMessenger.showSnackBar(SnackBar(content: Text('$error')));
+                    } finally {
+                      if (context.mounted && !reportSubmitted) setStateSheet(() => saving = false);
+                    }
+                  },
+                  child: Text(saving ? 'Saving…' : latestReportRejected ? 'Resubmit report' : 'Submit report'),
+                )),
+                ]),
+              ),
+            ]),
+          ),
+        )),
+      );
+      // The modal result completes as the route starts closing. Keep the
+      // TextFields' controllers alive until the reverse transition removes them.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (reportSubmitted && sheetContext.mounted) {
+        refreshTasks();
+      }
+      for (final controller in observations.values) { controller.dispose(); }
+      summary.dispose(); followUp.dispose();
+    } catch (error) {
+      if (sheetContext.mounted) ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<XFile?> _captureHomeCareEvidence(
+    BuildContext context, {
+    required bool recordVideo,
+  }) async {
+    final cameras = await camera_plugin.availableCameras();
+    if (cameras.isEmpty) {
+      throw camera_plugin.CameraException(
+        'NoCamera',
+        'No camera was found on this device.',
+      );
+    }
+    final camera = cameras.firstWhere(
+      (device) => device.lensDirection == camera_plugin.CameraLensDirection.back,
+      orElse: () => cameras.first,
+    );
+    return showDialog<XFile>(
+      context: context,
+      useRootNavigator: true,
+      builder: (_) => _HomeCareCameraCaptureDialog(
+        camera: camera,
+        recordVideo: recordVideo,
+      ),
+    );
+  }
+
+  Widget _taskMeta(IconData icon, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Icon(icon, size: 14, color: AppColors.ink),
+    const SizedBox(width: 4),
+    Text(label, style: const TextStyle(fontSize: 11, color: AppColors.ink)),
+  ]);
 
   Future<void> _openProfile() async {
     _deliverySyncTimer?.cancel();
@@ -1729,8 +2433,8 @@ class _SecurityHomeState extends State<_SecurityHome>
       ],
       _sectionHeading('Quick actions', 'Security desk'),
       const SizedBox(height: 10),
-      Row(
-        children: [
+      Column(children: [
+        Row(children: [
           Expanded(
             child: _quickAction(
               icon: Icons.person_add_alt_1_rounded,
@@ -1753,18 +2457,28 @@ class _SecurityHomeState extends State<_SecurityHome>
             ),
           ),
           const SizedBox(width: 10),
-          Expanded(
-            child: _quickAction(
-              icon: Icons.cleaning_services_rounded,
-              iconBackground: const Color(0xFFF3EAFE),
-              iconColor: const Color(0xFF8354B8),
-              title: 'Staff Directory',
-              subtitle: 'View staff records',
-              onTap: _openDomesticHelpers,
-            ),
-          ),
-        ],
-      ),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: _quickAction(
+            icon: Icons.cleaning_services_rounded,
+            iconBackground: const Color(0xFFF3EAFE),
+            iconColor: const Color(0xFF8354B8),
+            title: 'Staff Directory',
+            subtitle: 'View staff records',
+            onTap: _openDomesticHelpers,
+          )),
+          const SizedBox(width: 10),
+          Expanded(child: _quickAction(
+            icon: Icons.task_alt_rounded,
+            iconBackground: _residentActionBlueBg,
+            iconColor: _residentActionBlue,
+            title: 'My Assigned Tasks',
+            subtitle: 'View your work',
+            onTap: _openMyAssignedTasks,
+          )),
+        ]),
+      ]),
       const SizedBox(height: 14),
       _sectionHeading('Gate activity', '${data.passes.length} passes'),
       const SizedBox(height: 10),
@@ -3165,6 +3879,334 @@ class _RegisterDeliverySheetState extends State<_RegisterDeliverySheet> {
   );
 }
 
+enum _HomeCareEvidenceCapture { photo, video, gallery }
+
+class _HomeCareEvidencePreview extends StatelessWidget {
+  const _HomeCareEvidencePreview({
+    required this.evidence,
+    required this.accessToken,
+    required this.canRemove,
+    required this.isRemoving,
+    required this.onRemove,
+  });
+
+  final Map<String, dynamic> evidence;
+  final String accessToken;
+  final bool canRemove;
+  final bool isRemoving;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final mimeType = '${evidence['mime_type'] ?? ''}';
+    final isImage = mimeType.startsWith('image/');
+    final id = '${evidence['id'] ?? ''}';
+    final name = '${evidence['original_name'] ?? evidence['caption'] ?? (isImage ? 'Inspection photo' : 'Inspection video')}';
+    final mediaUrl = '$_apiBaseUrl/home-care/staff/media/${Uri.encodeComponent(id)}';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: isImage
+                ? Image.network(
+                    mediaUrl,
+                    width: 82,
+                    height: 72,
+                    fit: BoxFit.cover,
+                    headers: {'Authorization': 'Bearer $accessToken'},
+                    errorBuilder: (_, _, _) => _mediaIcon(isImage),
+                  )
+                : _mediaIcon(isImage),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Tooltip(
+                  message: name,
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${isImage ? 'Photo' : 'Video'} uploaded${'${evidence['checklist_label'] ?? ''}'.isNotEmpty ? ' · ${evidence['checklist_label']}' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.ink, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          if (isRemoving)
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else if (canRemove)
+            IconButton(
+              tooltip: 'Remove evidence',
+              onPressed: onRemove,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              icon: const Icon(Icons.close_rounded, color: AppColors.ink),
+            )
+          else
+            Icon(
+              isImage ? Icons.check_circle : Icons.play_circle_outline,
+              color: AppColors.indigo,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mediaIcon(bool isImage) => Container(
+    width: 82,
+    height: 72,
+    color: const Color(0xFFEEF1F7),
+    alignment: Alignment.center,
+    child: Icon(
+      isImage ? Icons.photo_outlined : Icons.videocam_outlined,
+      size: 30,
+      color: AppColors.indigo,
+    ),
+  );
+}
+
+class _HomeCareCameraCaptureDialog extends StatefulWidget {
+  const _HomeCareCameraCaptureDialog({
+    required this.camera,
+    required this.recordVideo,
+  });
+
+  final camera_plugin.CameraDescription camera;
+  final bool recordVideo;
+
+  @override
+  State<_HomeCareCameraCaptureDialog> createState() =>
+      _HomeCareCameraCaptureDialogState();
+}
+
+class _HomeCareCameraCaptureDialogState
+    extends State<_HomeCareCameraCaptureDialog> {
+  camera_plugin.CameraController? _controller;
+  Object? _cameraError;
+  bool _recording = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startCamera();
+  }
+
+  Future<void> _startCamera() async {
+    final previous = _controller;
+    _controller = null;
+    if (previous != null) await previous.dispose();
+    if (!mounted) return;
+    final controller = camera_plugin.CameraController(
+      widget.camera,
+      camera_plugin.ResolutionPreset.medium,
+      enableAudio: widget.recordVideo,
+    );
+    _controller = controller;
+    try {
+      await controller.initialize();
+      if (mounted) setState(() => _cameraError = null);
+    } catch (error) {
+      await controller.dispose();
+      if (mounted) {
+        setState(() {
+          _controller = null;
+          _cameraError = error;
+        });
+      }
+    }
+  }
+
+  Future<void> _capture() async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized || _busy) return;
+    setState(() => _busy = true);
+    try {
+      if (widget.recordVideo && !_recording) {
+        await controller.startVideoRecording();
+        if (mounted) setState(() { _recording = true; _busy = false; });
+        return;
+      }
+
+      final media = widget.recordVideo
+          ? await controller.stopVideoRecording()
+          : await controller.takePicture();
+      if (mounted) Navigator.of(context).pop<XFile>(media);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _cameraError = error;
+        });
+      }
+    }
+  }
+
+  Future<void> _cancel() async {
+    final controller = _controller;
+    if (controller?.value.isRecordingVideo == true) {
+      try {
+        await controller!.stopVideoRecording();
+      } catch (_) {
+        // Closing the camera is more important than saving a cancelled clip.
+      }
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    final controller = _controller;
+    if (controller != null) unawaited(controller.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    final initialized = controller?.value.isInitialized == true;
+    return Dialog.fullscreen(
+      backgroundColor: const Color(0xFF111827),
+      child: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: _busy ? null : _cancel,
+                    color: Colors.white,
+                    icon: const Icon(Icons.close),
+                  ),
+                  Expanded(
+                    child: Text(
+                      widget.recordVideo ? 'Record video' : 'Take photo',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (_recording)
+                    const Row(
+                      children: [
+                        Icon(Icons.circle, color: Colors.red, size: 12),
+                        SizedBox(width: 6),
+                        Text('REC', style: TextStyle(color: Colors.white)),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _cameraError != null
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.videocam_off_outlined,
+                              color: Colors.white70,
+                              size: 40,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              _cameraError is camera_plugin.CameraException
+                                  ? (_cameraError
+                                              as camera_plugin.CameraException)
+                                          .description ??
+                                      'The camera could not be started.'
+                                  : 'The camera could not be started. Allow camera access and try again.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.tonalIcon(
+                              onPressed: _startCamera,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Try again'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : !initialized
+                  ? const Center(
+                      child: CircularProgressIndicator(color: Colors.white),
+                    )
+                  : Center(
+                      child: AspectRatio(
+                        aspectRatio: controller!.value.aspectRatio,
+                        child: camera_plugin.CameraPreview(controller),
+                      ),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: !initialized || _busy || _cameraError != null
+                      ? null
+                      : _capture,
+                  icon: _busy
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          widget.recordVideo
+                              ? _recording
+                                    ? Icons.stop_circle_outlined
+                                    : Icons.fiber_manual_record
+                              : Icons.camera_alt_outlined,
+                        ),
+                  label: Text(
+                    _busy
+                        ? 'Please wait…'
+                        : widget.recordVideo
+                        ? _recording
+                              ? 'Stop and attach video'
+                              : 'Start recording'
+                        : 'Capture photo',
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _GuardNotification {
   const _GuardNotification({
     required this.id,
@@ -3188,6 +4230,80 @@ class _GuardNotification {
 }
 
 class _GuardApi {
+  static Future<List<Map<String, dynamic>>> loadMyAssignedTasks(
+    AuthenticatedUser user, {
+    bool forceRefresh = false,
+  }) async {
+    final refreshQuery = forceRefresh
+        ? {'_refresh': DateTime.now().microsecondsSinceEpoch.toString()}
+        : null;
+    final result = await Future.wait([
+      _get('/staff-tasks/my', user.accessToken, refreshQuery),
+      _get(
+        '/home-care/staff/my-service-requests',
+        user.accessToken,
+        refreshQuery,
+      ),
+    ]);
+    return [
+      ...result[0],
+      ...result[1].map((task) => {...task, 'home_care_request': true}),
+    ];
+  }
+
+  static Future<void> updateMyHomeCareTaskStatus(
+    AuthenticatedUser user,
+    String requestId,
+    String status,
+  ) async {
+    await patch(
+      '/home-care/staff/service-requests/${Uri.encodeComponent(requestId)}/status',
+      {'status': status},
+      user.accessToken,
+    );
+  }
+
+  static Future<Map<String, dynamic>> loadHomeCareTask(AuthenticatedUser user, String requestId) =>
+      _getObject('/home-care/staff/service-requests/${Uri.encodeComponent(requestId)}', user.accessToken);
+
+  static Future<void> saveHomeCareChecklist(AuthenticatedUser user, String requestId, List<Map<String, dynamic>> responses) async {
+    await _send('PUT', '/home-care/staff/service-requests/${Uri.encodeComponent(requestId)}/checklist', {'responses': responses}, user.accessToken);
+  }
+
+  static Future<void> submitHomeCareReport(AuthenticatedUser user, String requestId, String summary, String followUpActions) async {
+    await _send('POST', '/home-care/staff/service-requests/${Uri.encodeComponent(requestId)}/report', {'summary': summary, 'followUpActions': followUpActions}, user.accessToken);
+  }
+
+  static Future<Map<String, dynamic>> uploadHomeCareMedia(AuthenticatedUser user, String requestId, XFile file, {String? checklistItemId, String? filename, String? mimeType}) async {
+    final request = http.MultipartRequest('POST', Uri.parse('$_apiBaseUrl/home-care/staff/service-requests/${Uri.encodeComponent(requestId)}/media'));
+    request.headers['Authorization'] = 'Bearer ${user.accessToken}';
+    if (checklistItemId != null) request.fields['checklistItemId'] = checklistItemId;
+    final uploadType = mimeType ?? file.mimeType ?? _homeCareMimeType(file.name);
+    request.files.add(http.MultipartFile.fromBytes('file', await file.readAsBytes(), filename: filename ?? file.name, contentType: MediaType.parse(uploadType)));
+    final streamed = await request.send().timeout(const Duration(minutes: 2));
+    final response = await http.Response.fromStream(streamed);
+    final body = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 401) SessionManager.expire();
+    if (response.statusCode < 200 || response.statusCode >= 300 || body['success'] != true) {
+      throw _GuardApiException(body['message']?.toString() ?? 'Could not upload Home Care evidence.');
+    }
+    final saved = body['data'];
+    return saved is Map ? Map<String, dynamic>.from(saved) : <String, dynamic>{};
+  }
+
+  static Future<void> removeHomeCareMedia(
+    AuthenticatedUser user,
+    String requestId,
+    String mediaId,
+  ) async {
+    await _send(
+      'DELETE',
+      '/home-care/staff/service-requests/${Uri.encodeComponent(requestId)}/media/${Uri.encodeComponent(mediaId)}',
+      const {},
+      user.accessToken,
+    );
+  }
+
   static Future<List<Map<String, dynamic>>> loadAssignedHelpdeskTickets(
     AuthenticatedUser user,
   ) => _get('/tickets/my-staff-tickets', user.accessToken);
@@ -3520,7 +4636,8 @@ class _GuardApi {
     try {
       final useLegacyApi = path == '/shifts' ||
           path.startsWith('/rosters/') ||
-          path.startsWith('/staff-attendance');
+          path.startsWith('/staff-attendance') ||
+          path.startsWith('/staff-tasks/');
       final baseUrl = useLegacyApi
           ? _apiBaseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '/api')
           : _apiBaseUrl;
@@ -3626,24 +4743,19 @@ class _GuardApi {
           ? _apiBaseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '/api')
           : _apiBaseUrl;
       final uri = Uri.parse('$baseUrl$path');
+      final headers = {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      };
+      final encodedPayload = jsonEncode(payload);
       final response =
-          await (method == 'POST'
-                  ? http.post(
-                      uri,
-                      headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Bearer $token',
-                      },
-                      body: jsonEncode(payload),
-                    )
-                  : http.patch(
-                      uri,
-                      headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Bearer $token',
-                      },
-                      body: jsonEncode(payload),
-                    ))
+          await (method == 'DELETE'
+                  ? http.delete(uri, headers: headers)
+                  : method == 'POST'
+                  ? http.post(uri, headers: headers, body: encodedPayload)
+                  : method == 'PUT'
+                  ? http.put(uri, headers: headers, body: encodedPayload)
+                  : http.patch(uri, headers: headers, body: encodedPayload))
               .timeout(const Duration(seconds: 20));
       final body = response.body.isEmpty
           ? <String, dynamic>{}

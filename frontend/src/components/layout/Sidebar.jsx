@@ -112,6 +112,17 @@ const NAV_ITEMS = [
   },
   { label: 'Manage Vendors', to: '/vendors', permission: 'VENDOR_READ', icon: Truck },
   { label: 'Insurance Management', to: '/insurance', permission: 'INSURANCE_READ', icon: ShieldCheck },
+  {
+    key: 'home-care', label: 'Home Care', to: '/home-care/dashboard', permission: 'HOME_CARE_READ', icon: Home,
+    children: [
+      { label: 'Dashboard', to: '/home-care/dashboard', permission: 'HOME_CARE_READ', icon: LayoutDashboard },
+      { label: 'Manage Packages', to: '/home-care/packages', permission: 'HOME_CARE_READ', icon: Package },
+      { label: 'Package Services', to: '/home-care/services', permission: 'HOME_CARE_READ', icon: Settings2 },
+      { label: 'Service Requests', to: '/home-care/requests', permission: 'HOME_CARE_READ', icon: ClipboardList },
+      { label: 'Inspection Reports', to: '/home-care/reports', permission: 'HOME_CARE_READ', icon: FileCheck2 },
+      { label: 'Package Preview', to: '/home-care/preview', permission: 'HOME_CARE_READ', icon: FileCheck2 },
+    ],
+  },
   { label: 'Advertisement', to: '/advertisements', permission: 'ADVERTISEMENT_READ', icon: Megaphone },
   {
     label: 'Notifications', to: '/notifications', permission: ['NOTIFICATION_READ', 'NOTIFICATION_TEMPLATE_READ', 'BROADCAST_READ'], icon: CalendarDays,

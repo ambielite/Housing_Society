@@ -39,6 +39,7 @@ const kidsActivitiesRoutes = require('../modules/kids-activities/kids-activities
 const advertisementsRoutes = require('../modules/advertisements/advertisements.routes');
 const insuranceRoutes = require('../modules/insurance/insurance.routes');
 const propertyClassifiedRoutes = require('../modules/community/classified/property.routes');
+const homeCareRoutes = require('../modules/home-care/homeCare.routes');
 
 const router = express.Router();
 
@@ -82,5 +83,6 @@ router.use('/kids-activities', kidsActivitiesRoutes);
 router.use('/advertisements', advertisementsRoutes);
 router.use('/insurance', insuranceRoutes);
 router.use('/community/classifieds', propertyClassifiedRoutes);
+router.use('/home-care', homeCareRoutes);
 
 module.exports = router;

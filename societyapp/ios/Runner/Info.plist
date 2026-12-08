@@ -25,9 +25,11 @@
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Security staff use the camera to take a selfie before signing in.</string>
+	<string>Residents and staff can capture Home Care and profile photos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Staff can record video evidence while completing Home Care tasks.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose a profile photo to personalize your resident account.</string>
+	<string>Choose photos or videos to attach to Home Care tasks and profiles.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

@@ -1,5 +1,6 @@
 const Society = require("../../societies/society/society.model");
 const Staff = require("../staff/staff.model");
+const ticketsRepository = require("../../tickets/tickets.repository");
 
 const StaffTaskRepository =
     require("./staffTask.repository");
@@ -90,12 +91,37 @@ const getAllTasks = async (filters = {}) => {
 
 
 // GET STAFF TASKS
-const getTasksByStaff = async (staffId) => {
+const getTasksByStaff = async (staffId, societyId = null) => {
 
     return await StaffTaskRepository.findByStaffId(
-        staffId
+        staffId,
+        societyId
     );
 
+};
+
+// Resolve the staff profile from the authenticated user. Never accept a staff
+// ID from the mobile client for this self-service endpoint.
+const getMyTasks = async (user) => {
+    if (!user?.id || !user?.societyId) {
+        throw new Error("This account is not linked to an active staff profile");
+    }
+
+    const staffIds = await ticketsRepository.findStaffIdsForUser(
+        user.id,
+        user.societyId,
+        user.guardEmployeeCode,
+    );
+    if (!staffIds.length) {
+        throw new Error("This account is not linked to an active staff profile");
+    }
+
+    const tasks = await Promise.all(staffIds.map((staffId) =>
+        StaffTaskRepository.findByStaffId(staffId, user.societyId)
+    ));
+    return tasks.flat().sort((left, right) =>
+        new Date(right.createdAt || 0) - new Date(left.createdAt || 0)
+    );
 };
 
 
@@ -314,6 +340,7 @@ module.exports = {
     getTaskById,
     getAllTasks,
     getTasksByStaff,
+    getMyTasks,
     updateTask,
     startTask,
     completeTask,

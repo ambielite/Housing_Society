@@ -52,7 +52,7 @@ const createInvoice = async (
     const ownsTransaction = !transaction;
 
     const unit = await Unit.findByPk(data.unitId, transaction ? { transaction } : undefined);
-    if (!unit || unit.status === "VACANT") {
+    if (!unit || (unit.status === "VACANT" && options.allowVacantUnit !== true)) {
         throw new Error("Bills cannot be generated or assigned to vacant units.");
     }
 

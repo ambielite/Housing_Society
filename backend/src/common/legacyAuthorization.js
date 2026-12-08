@@ -123,6 +123,11 @@ const authorizeLegacy = (moduleCode) => (req, res, next) => {
 
 const authorizeLegacyRequest = (req, res, next) => {
   const pathname = req.originalUrl.split('?')[0].replace(/^\/api(?=\/)/, '');
+  // The authenticated account is resolved to its own active staff profile by
+  // the handler; this self-service list does not need a module-wide permission.
+  if (req.method === 'GET' && /^\/staff-tasks\/my\/?$/i.test(pathname)) {
+    return next();
+  }
   // The notice board and emergency contact directory are readable by every
   // authenticated society user. Mutating actions still require their RBAC
   // permissions through the normal route-to-module mapping below.
