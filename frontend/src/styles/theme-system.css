@@ -347,6 +347,44 @@ body .finance-module-page .invoice-status-filter {
   font: inherit;
   font-size: 13px;
 }
+body .finance-module-page .society-toolbar:has(.invoice-date-filter) {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+body .finance-module-page .society-toolbar:has(.invoice-date-filter) .society-search {
+  flex: 1 1 280px;
+  width: auto;
+  min-width: 220px;
+}
+body .finance-module-page .invoice-date-filter {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+body .finance-module-page .invoice-date-filter input {
+  box-sizing: border-box;
+  width: 164px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--field-border);
+  border-radius: 9px;
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+body .finance-module-page .invoice-date-filter input:focus {
+  border-color: black;
+  box-shadow: 0 0 0 3px #0000;
+  outline: none;
+}
 body .finance-module-page .invoice-status-filter:focus {
   border-color: black;
   box-shadow: 0 0 0 3px #0000;
@@ -564,6 +602,11 @@ body .resident-module-page .society-list-panel .verification-resident-copy small
   body :is(.table, .society-table, .data-table) td { padding: 12px 13px; }
   body .society-list-heading { padding: 17px 16px; }
   body .society-toolbar { align-items: stretch; padding: 13px 16px; }
+  body .finance-module-page .society-toolbar:has(.invoice-date-filter) { align-items: stretch; gap: 10px; }
+  body .finance-module-page .society-toolbar:has(.invoice-date-filter) .society-search { flex-basis: 100%; min-width: 0; }
+  body .finance-module-page .invoice-date-filter { justify-content: space-between; }
+  body .finance-module-page .invoice-date-filter input { flex: 1 1 auto; width: auto; }
+  body .finance-module-page .invoice-status-filter { flex: 1 1 auto; width: 100%; }
   body .society-refresh-button { flex: 0 0 auto; }
 }
 

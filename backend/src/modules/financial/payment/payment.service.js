@@ -8,6 +8,8 @@ const PaymentRepository =
 
 const Invoice =
     require("../invoice/invoice.model");
+const InvoiceItem = require("../invoice/invoiceItem.model");
+const BillingConfig = require("../billing-config/billingConfig.model");
 const InvoiceRepository = require("../invoice/invoice.repository");
 const Billing = require('../billing/billing.model');
 const Razorpay = require('../../resident-finance/razorpay.service');
@@ -1320,10 +1322,40 @@ const getById = async (id) => {
 */
 
 const getAll = async (filters) => {
+    const payments = await PaymentRepository.findAll(filters);
+    const invoiceIds = [...new Set(payments.map((payment) => payment.invoiceId).filter(Boolean))];
+    if (!invoiceIds.length) {
+        return payments.map((payment) => ({ ...payment.toJSON(), paymentName: "General Payment" }));
+    }
 
-    return await PaymentRepository.findAll(
-        filters
-    );
+    const [invoices, invoiceItems] = await Promise.all([
+        Invoice.findAll({ where: { id: invoiceIds } }),
+        InvoiceItem.findAll({ where: { invoiceId: invoiceIds } })
+    ]);
+    const configIds = [...new Set(invoiceItems.map((item) => item.billingConfigId).filter(Boolean))];
+    const billingConfigs = configIds.length
+        ? await BillingConfig.findAll({ where: { id: configIds }, attributes: ["id", "name"] })
+        : [];
+    const configsById = new Map(billingConfigs.map((config) => [config.id, config.name]));
+    const itemsByInvoice = new Map();
+    for (const item of invoiceItems) {
+        const descriptions = itemsByInvoice.get(item.invoiceId) || [];
+        descriptions.push(configsById.get(item.billingConfigId) || item.description);
+        itemsByInvoice.set(item.invoiceId, descriptions);
+    }
+    const invoicesById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
+
+    return payments.map((payment) => {
+        const invoice = invoicesById.get(payment.invoiceId);
+        const source = [invoice?.description, ...(itemsByInvoice.get(payment.invoiceId) || [])]
+            .filter(Boolean).join(" ").trim();
+        const normalizedSource = source.toLowerCase();
+        let paymentName = source || "General Payment";
+        if (/amenit|amenity reservation/.test(normalizedSource)) paymentName = "Amenities Booking";
+        else if (/home[ -]?care|hcare/.test(normalizedSource)) paymentName = "Home Care Package";
+        else if (/monthly[ -]fixed|fixed maintenance/.test(normalizedSource)) paymentName = "Monthly Fixed Maintenance";
+        return { ...payment.toJSON(), paymentName };
+    });
 };
 
 
