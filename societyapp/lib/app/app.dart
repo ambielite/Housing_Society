@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'session_manager.dart';
+import '../features/auth/data/auth_api.dart';
+import '../features/security_guard/dashboard/screens/security_dashboard_screen.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
 import 'theme/app_theme.dart';
@@ -23,6 +25,7 @@ class _SocietyAppState extends State<SocietyApp> {
   @override
   void initState() {
     super.initState();
+
     _sessionSubscription = SessionManager.onExpired.listen((_) {
       _appNavigatorKey.currentState?.pushAndRemoveUntil(
         MaterialPageRoute<void>(
@@ -31,6 +34,59 @@ class _SocietyAppState extends State<SocietyApp> {
         (_) => false,
       );
     });
+  }
+
+  Future<void> _finishSplash() async {
+    AuthenticatedUser? user;
+
+    while (mounted) {
+      try {
+        user = await AuthApi.restoreSession();
+        break;
+      } catch (e) {
+        debugPrint('Session restore failed: $e');
+        await Future.delayed(const Duration(seconds: 5));
+      }
+    }
+
+    if (!mounted) return;
+
+    if (user != null) {
+      SessionManager.sessionStarted();
+    }
+
+    final navigator = _appNavigatorKey.currentState;
+
+    navigator?.pushReplacement(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 520),
+        reverseTransitionDuration: const Duration(milliseconds: 320),
+        pageBuilder: (_, animation, secondaryAnimation) {
+          if (user != null) {
+            return SecurityDashboardScreen(user: user);
+          }
+          return const LoginScreen();
+        },
+        transitionsBuilder: (_, animation, secondaryAnimation, child) {
+          final eased = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+
+          return FadeTransition(
+            opacity: eased,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, .025),
+                end: Offset.zero,
+              ).animate(eased),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -59,34 +115,7 @@ class _SocietyAppState extends State<SocietyApp> {
         child: child ?? const SizedBox.shrink(),
       ),
       home: SplashScreen(
-        onFinished: () {
-          final navigator = _appNavigatorKey.currentState;
-          navigator?.pushReplacement(
-            PageRouteBuilder<void>(
-              transitionDuration: const Duration(milliseconds: 520),
-              reverseTransitionDuration: const Duration(milliseconds: 320),
-              pageBuilder: (_, animation, secondaryAnimation) =>
-                  const LoginScreen(),
-              transitionsBuilder: (_, animation, secondaryAnimation, child) {
-                final eased = CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeOutCubic,
-                  reverseCurve: Curves.easeInCubic,
-                );
-                return FadeTransition(
-                  opacity: eased,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, .025),
-                      end: Offset.zero,
-                    ).animate(eased),
-                    child: child,
-                  ),
-                );
-              },
-            ),
-          );
-        },
+        onFinished: _finishSplash,
       ),
     );
   }

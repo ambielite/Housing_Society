@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:housing_society_app/app/session_manager.dart';
+import 'package:housing_society_app/app/token_storage.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
@@ -120,14 +121,30 @@ class AuthApi {
         );
       }
 
-      final data = body['data'] as Map<String, dynamic>?;
-      final user = data?['user'] as Map<String, dynamic>?;
-      final token = data?['accessToken'] as String?;
-      if (user == null || token == null || token.isEmpty) {
-        throw const AuthException(
-          'The server returned an unexpected response.',
-        );
-      }
+	final data = body['data'] as Map<String, dynamic>?;
+	final user = data?['user'] as Map<String, dynamic>?;
+	final token = data?['accessToken'] as String?;
+	final refreshToken = data?['refreshToken'] as String?;
+
+	if (user == null ||
+	    token == null ||
+	    token.isEmpty ||
+	    refreshToken == null ||
+	    refreshToken.isEmpty) {
+	  throw const AuthException(
+	    'The server returned an unexpected authentication response.',
+	  );
+	}
+
+	await TokenStorage.saveTokens(
+	  accessToken: token,
+	  refreshToken: refreshToken,
+	);
+
+
+
+
+
 
       final firstName = (user['first_name'] ?? user['firstName'] ?? '')
           .toString();
@@ -167,6 +184,168 @@ class AuthApi {
       );
     } on FormatException {
       throw const AuthException('The server returned an invalid response.');
+    }
+  }
+
+
+  static Future<String>? _refreshInFlight;
+
+  static Future<String> refreshAccessToken() {
+    return _refreshInFlight ??= _performRefresh().whenComplete(() {
+      _refreshInFlight = null;
+    });
+  }
+
+  static Future<String> _performRefresh() async {
+    final refreshToken = await TokenStorage.getRefreshToken();
+
+    if (refreshToken == null || refreshToken.isEmpty) {
+      await TokenStorage.clearTokens();
+      SessionManager.expire();
+      throw const AuthException('Refresh token not found.');
+    }
+
+    _requireConfiguredApiBaseUrl();
+
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$_apiBaseUrl/auth/refresh'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'refreshToken': refreshToken}),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      final body = response.body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(response.body) as Map<String, dynamic>;
+
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        await TokenStorage.clearTokens();
+        SessionManager.expire();
+        throw AuthException(
+          body['message'] as String? ?? 'Your session has expired.',
+        );
+      }
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw AuthException(
+          body['message'] as String? ?? 'Token refresh failed.',
+        );
+      }
+
+      final data = body['data'] as Map<String, dynamic>?;
+      final accessToken = data?['accessToken'] as String?;
+      final newRefreshToken = data?['refreshToken'] as String?;
+
+      if (accessToken == null ||
+          accessToken.isEmpty ||
+          newRefreshToken == null ||
+          newRefreshToken.isEmpty) {
+        throw const AuthException('Invalid refresh response.');
+      }
+
+      await TokenStorage.saveTokens(
+        accessToken: accessToken,
+        refreshToken: newRefreshToken,
+      );
+
+      return accessToken;
+    } on AuthException {
+      rethrow;
+    } on http.ClientException {
+      throw const AuthException('Cannot reach the server. Try again.');
+    } on TimeoutException {
+      throw const AuthException('Token refresh timed out. Try again.');
+    } on FormatException {
+      throw const AuthException('Invalid server response.');
+    }
+  }
+
+  static Future<void> logout() async {
+    final refreshToken = await TokenStorage.getRefreshToken();
+
+    try {
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await _post('/auth/logout', {
+          'refreshToken': refreshToken,
+        });
+      }
+    } catch (_) {
+      // Always complete local logout.
+    } finally {
+      await TokenStorage.clearTokens();
+    }
+  }
+
+
+  static Future<AuthenticatedUser?> restoreSession() async {
+    var accessToken = await TokenStorage.getAccessToken();
+
+    if (accessToken == null || accessToken.isEmpty) {
+      return null;
+    }
+
+    try {
+      final response = await http.get(
+        Uri.parse('$_apiBaseUrl/auth/me'),
+        headers: {'Authorization': 'Bearer $accessToken'},
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode == 401) {
+        accessToken = await refreshAccessToken();
+      } else if (response.statusCode < 200 ||
+          response.statusCode >= 300) {
+        return null;
+      }
+
+      final profileResponse = response.statusCode == 401
+          ? await http.get(
+              Uri.parse('$_apiBaseUrl/auth/me'),
+              headers: {'Authorization': 'Bearer $accessToken'},
+            ).timeout(const Duration(seconds: 20))
+          : response;
+
+      if (profileResponse.statusCode < 200 ||
+          profileResponse.statusCode >= 300) {
+        return null;
+      }
+
+      final body = jsonDecode(profileResponse.body) as Map<String, dynamic>;
+      final user = body['data'] as Map<String, dynamic>?;
+
+      if (user == null) return null;
+
+      final firstName = (user['first_name'] ?? user['firstName'] ?? '').toString();
+      final lastName = (user['last_name'] ?? user['lastName'] ?? '').toString();
+
+      return AuthenticatedUser(
+        userId: (user['id'] ?? '').toString(),
+        name: '${firstName} ${lastName}'.trim(),
+        email: (user['email'] ?? '').toString(),
+        accessToken: accessToken,
+        roles: (user['roles'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString()).toList(),
+        permissions: (user['permissions'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString()).toList(),
+        firstName: firstName,
+        lastName: lastName,
+        employeeCode: user['guard_employee_code']?.toString(),
+        phone: user['phone']?.toString(),
+        profilePictureUrl: user['profile_picture_url']?.toString(),
+        status: user['status']?.toString(),
+        societyId: user['society_id']?.toString(),
+        createdAt: DateTime.tryParse('${user['created_at'] ?? ''}'),
+        lastLoginAt: DateTime.tryParse('${user['last_login_at'] ?? ''}'),
+      );
+    } on AuthException {
+      rethrow;
+    } on http.ClientException {
+      throw const AuthException('Cannot reach the server.');
+    } on TimeoutException {
+      throw const AuthException('Session restore timed out.');
+    } on FormatException {
+      throw const AuthException('Invalid server response.');
     }
   }
 
@@ -280,27 +459,43 @@ class AuthApi {
     String? accessToken,
   }) async {
     _requireConfiguredApiBaseUrl();
+
+    Future<http.Response> send(String? token) {
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+      };
+      if (token != null) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+      return http.post(
+        Uri.parse('$_apiBaseUrl$path'),
+        headers: headers,
+        body: jsonEncode(payload),
+      ).timeout(const Duration(seconds: 20));
+    }
+
     try {
-      final headers = <String, String>{'Content-Type': 'application/json'};
-      if (accessToken != null) headers['Authorization'] = 'Bearer $accessToken';
-      final response = await http
-          .post(
-            Uri.parse('$_apiBaseUrl$path'),
-            headers: headers,
-            body: jsonEncode(payload),
-          )
-          .timeout(const Duration(seconds: 20));
+      var response = await send(accessToken);
+
+      if (accessToken != null && response.statusCode == 401) {
+        final newAccessToken = await refreshAccessToken();
+        response = await send(newAccessToken);
+      }
+
       final body = response.body.isEmpty
           ? <String, dynamic>{}
           : jsonDecode(response.body) as Map<String, dynamic>;
-      if (accessToken != null && response.statusCode == 401) {
+
+      if (response.statusCode == 401 && accessToken != null) {
         SessionManager.expire();
       }
+
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw AuthException(
           body['message'] as String? ?? 'The request could not be completed.',
         );
       }
+
       return body['data'] as Map<String, dynamic>? ?? const {};
     } on AuthException {
       rethrow;
@@ -314,6 +509,29 @@ class AuthApi {
       throw const AuthException('The server returned an invalid response.');
     }
   }
+
+	static Future<http.Response> authenticatedRequest({
+	  required String accessToken,
+	  required Future<http.Response> Function(String token) send,
+	}) async {
+	  var response = await send(accessToken);
+
+	  if (response.statusCode != 401) {
+	    return response;
+	  }
+
+	  final newToken = await refreshAccessToken();
+	  response = await send(newToken);
+
+	  if (response.statusCode == 401) {
+	    await TokenStorage.clearTokens();
+	    SessionManager.expire();
+	  }
+
+	  return response;
+	}
+
+
 
   static void _requireConfiguredApiBaseUrl() {
     if (_apiBaseUrl.isEmpty) {
