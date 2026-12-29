@@ -192,9 +192,9 @@ export default function FinanceInvoicesPage() {
                     <div className="society-empty"><span className="society-empty-icon"><FileText size={24} /></span><h3>No invoices found</h3><p>Create a draft invoice with at least one line item.</p><button className="society-add-button" onClick={() => setShowForm(true)}><Plus size={17} /> Create invoice</button></div>
                 ) : (
                     <div className="society-table-wrap"><table className="society-table">
-                        <thead><tr><th>Invoice</th><th>Invoice Name</th><th>Unit</th><th>Billing period</th><th>Invoice date</th><th>Due date</th><th>Previous balance</th><th>Subtotal</th><th>Tax</th><th>Penalty</th><th>Total</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead>
+                        <thead><tr><th>Invoice</th><th>Resident Name</th><th>Invoice Name</th><th>Unit</th><th>Billing period</th><th>Invoice date</th><th>Due date</th><th>Previous balance</th><th>Subtotal</th><th>Tax</th><th>Penalty</th><th>Total</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead>
                         <tbody>{filtered.map((invoice) => <tr key={invoice.id}>
-                            <td>{invoice.invoiceNumber}</td><td>{invoiceName(invoice)}</td><td>{getUnitName(invoice.unitId)}</td><td>{invoice.billingPeriod}</td>
+                            <td>{invoice.invoiceNumber}</td><td>{invoice.residentName || "-"}</td><td>{invoiceName(invoice)}</td><td>{getUnitName(invoice.unitId)}</td><td>{invoice.billingPeriod}</td>
                             <td>{String(invoice.invoiceDate || "").slice(0, 10)}</td><td>{String(invoice.dueDate || "").slice(0, 10)}</td>
                             <td>{money(invoice.previousBalance)}</td><td>{money(invoice.subtotal)}</td><td>{money(invoice.taxAmount)}</td>
                             <td>{money(invoice.penaltyAmount)}</td><td>{money(invoice.totalAmount)}</td><td>{money(invoice.paidAmount)}</td>

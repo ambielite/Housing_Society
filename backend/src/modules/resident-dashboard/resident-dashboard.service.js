@@ -1,4 +1,5 @@
 ﻿const { query } = require('../../config/db');
+const crypto = require('node:crypto');
 const noticesService = require('../notices/notices.service');
 const { resolveResidentUnits } = require('../resident-context/residentUnitContext.service');
 const ApiError = require('../../common/ApiError');
@@ -94,6 +95,57 @@ const clearResidentNotifications = async (user) => {
     [user.societyId, user.id],
   );
   return { deletedCount: result.rowCount || 0 };
+};
+
+const registerPushDevice = async (user, payload = {}) => {
+  const token = String(payload.token || '').trim();
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const platform = String(payload.platform || '').trim().toLowerCase();
+  const identifierType = String(payload.identifierType || 'FID').trim().toUpperCase();
+  if (!user?.id || !user?.societyId) throw new ApiError(403, 'Your account is not linked to a society');
+  if (token.length < 20 || token.length > 4096) throw new ApiError(400, 'A valid device token is required');
+  if (!['android', 'ios'].includes(platform)) throw new ApiError(400, 'Platform must be android or ios');
+  if (!['FID', 'TOKEN'].includes(identifierType)) throw new ApiError(400, 'Identifier type must be FID or TOKEN');
+
+  await query(
+    `UPDATE notification_push_deliveries SET status = 'FAILED',
+       last_error = 'Device token was reassigned to another app session', updated_at = now()
+      WHERE device_id = (SELECT id FROM notification_push_devices WHERE token_hash = $1)
+        AND status IN ('PENDING', 'PROCESSING')`,
+    [tokenHash],
+  );
+
+  const result = await query(
+    `INSERT INTO notification_push_devices (user_id, society_id, token, token_hash, identifier_type, platform, is_active, last_seen_at)
+     VALUES ($1, $2, $3, $4, $5, $6, true, now())
+     ON CONFLICT (token_hash) DO UPDATE SET user_id = EXCLUDED.user_id,
+       society_id = EXCLUDED.society_id, platform = EXCLUDED.platform,
+       token = EXCLUDED.token, identifier_type = EXCLUDED.identifier_type,
+       is_active = true, last_seen_at = now(), updated_at = now()
+     RETURNING id, platform, last_seen_at`,
+    [user.id, user.societyId, token, tokenHash, identifierType, platform],
+  );
+  return result.rows[0];
+};
+
+const unregisterPushDevice = async (user, payload = {}) => {
+  const token = String(payload.token || '').trim();
+  if (!user?.id || !user?.societyId || !token) return { updatedCount: 0 };
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  await query(
+    `UPDATE notification_push_deliveries SET status = 'FAILED',
+       last_error = 'Device signed out before delivery', updated_at = now()
+      WHERE device_id = (SELECT id FROM notification_push_devices
+                          WHERE user_id = $1 AND society_id = $2 AND token_hash = $3)
+        AND status IN ('PENDING', 'PROCESSING')`,
+    [user.id, user.societyId, tokenHash],
+  );
+  const result = await query(
+    `UPDATE notification_push_devices SET is_active = false, updated_at = now()
+      WHERE user_id = $1 AND society_id = $2 AND token_hash = $3`,
+    [user.id, user.societyId, tokenHash],
+  );
+  return { updatedCount: result.rowCount || 0 };
 };
 
 const listResidentCommunityEvents = async (user) => {
@@ -292,4 +344,4 @@ const getDashboard = async (user) => {
   };
 };
 
-module.exports = { getDashboard, getResidentProfile, listSocietyStaff, listResidentNotifications, markResidentNotificationRead, markAllResidentNotificationsRead, clearResidentNotifications, registerResidentForCommunityEvent };
+module.exports = { getDashboard, getResidentProfile, listSocietyStaff, listResidentNotifications, markResidentNotificationRead, markAllResidentNotificationsRead, clearResidentNotifications, registerResidentForCommunityEvent, registerPushDevice, unregisterPushDevice };

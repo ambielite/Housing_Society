@@ -1,3 +1,4 @@
+const { QueryTypes } = require("sequelize");
 const sequelize =
     require("../../../config/database");
 
@@ -491,12 +492,59 @@ const getAll = async ({
     }
 
     const invoices = await repository.findAll(where);
+    const residentRows = invoices.length
+        ? await sequelize.query(
+            `SELECT DISTINCT ON (invoice.id)
+                    invoice.id AS "invoiceId",
+                    NULLIF(TRIM(CONCAT_WS(' ', NULLIF(BTRIM(resident.first_name), ''), NULLIF(BTRIM(resident.last_name), ''))), '') AS "residentName"
+               FROM invoices invoice
+               JOIN residents resident ON resident.society_id = invoice.society_id
+               LEFT JOIN owner_units owner_unit
+                 ON invoice.member_id IS NULL
+                AND owner_unit.society_id = invoice.society_id
+                AND owner_unit.unit_id = invoice.unit_id
+                AND owner_unit.owner_id = resident.id
+                AND (owner_unit.status = 'ACTIVE' OR owner_unit.effective_to IS NOT NULL)
+                AND owner_unit.effective_from <= invoice.invoice_date
+                AND (owner_unit.effective_to IS NULL OR owner_unit.effective_to >= invoice.invoice_date)
+               LEFT JOIN occupancies occupancy
+                 ON invoice.member_id IS NULL
+                AND occupancy.society_id = invoice.society_id
+                AND occupancy.unit_id = invoice.unit_id
+                AND occupancy.resident_id = resident.id
+                AND (occupancy.is_current = true OR occupancy.billing_end_date IS NOT NULL OR occupancy.end_date IS NOT NULL)
+                AND COALESCE(occupancy.billing_start_date, occupancy.start_date) <= invoice.invoice_date
+                AND (COALESCE(occupancy.billing_end_date, occupancy.end_date) IS NULL
+                     OR COALESCE(occupancy.billing_end_date, occupancy.end_date) >= invoice.invoice_date)
+              WHERE invoice.id IN (:invoiceIds)
+                AND (resident.id = invoice.member_id
+                     OR (invoice.member_id IS NULL AND (owner_unit.id IS NOT NULL OR occupancy.id IS NOT NULL)))
+              ORDER BY invoice.id,
+                       CASE
+                         WHEN resident.id = invoice.member_id THEN 0
+                         WHEN owner_unit.ownership_type = 'PRIMARY_OWNER' THEN 1
+                         WHEN owner_unit.id IS NOT NULL THEN 2
+                         WHEN occupancy.occupancy_type = 'OWNER' THEN 3
+                         ELSE 4
+                       END,
+                       GREATEST(owner_unit.effective_from, occupancy.billing_start_date, occupancy.start_date) DESC NULLS LAST,
+                       resident.id`,
+            {
+                replacements: { invoiceIds: invoices.map((invoice) => invoice.id) },
+                type: QueryTypes.SELECT,
+            }
+        )
+        : [];
+    const residentNameByInvoiceId = new Map(
+        residentRows.map((row) => [row.invoiceId, row.residentName || null])
+    );
     const liveBalances = await PreviousBalanceService.getLivePreviousBalances(invoices);
     return invoices.map((invoice) => {
         const plain = typeof invoice.toJSON === "function" ? invoice.toJSON() : invoice;
         const liveBalance = liveBalances.get(invoice.id) || { amount: 0, sources: [] };
         return {
             ...plain,
+            residentName: residentNameByInvoiceId.get(invoice.id) || null,
             previousBalance: liveBalance.amount,
             previousBalanceSources: liveBalance.sources,
         };

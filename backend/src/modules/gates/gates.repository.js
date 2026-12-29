@@ -136,16 +136,17 @@ const findGuardByUserId = async (userId, societyId, employeeCode) => {
   return result.rows[0] || null;
 };
 
-const listMyNotifications = async (userId, societyId) => {
+const listMyNotifications = async (userId, societyId, includeRead = false) => {
   const result = await db.query(
     `SELECT id, title, message, notification_type, priority,
-            reference_type, created_at
+            reference_type, created_at, is_read
        FROM notifications
       WHERE user_id = $1 AND society_id = $2 AND channel = 'IN_APP'
-        AND is_read = false AND status IN ('PENDING', 'SENT', 'DELIVERED')
+        AND ($3::boolean OR is_read = false)
+        AND status IN ('PENDING', 'SENT', 'DELIVERED')
       ORDER BY created_at DESC
       LIMIT 50`,
-    [userId, societyId]
+    [userId, societyId, includeRead]
   );
   return result.rows;
 };

@@ -9,6 +9,7 @@ import '../features/security_guard/dashboard/screens/security_dashboard_screen.d
 import '../features/auth/presentation/screens/login_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
 import 'theme/app_theme.dart';
+import 'push_notification_service.dart';
 
 final _appNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -27,6 +28,7 @@ class _SocietyAppState extends State<SocietyApp> {
     super.initState();
 
     _sessionSubscription = SessionManager.onExpired.listen((_) {
+      unawaited(PushNotificationService.unregisterCurrentUser());
       _appNavigatorKey.currentState?.pushAndRemoveUntil(
         MaterialPageRoute<void>(
           builder: (_) => const LoginScreen(sessionExpired: true),
@@ -99,7 +101,7 @@ class _SocietyAppState extends State<SocietyApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _appNavigatorKey,
-      title: 'Housing Society',
+      title: 'Subhanivas',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -114,9 +116,7 @@ class _SocietyAppState extends State<SocietyApp> {
         ),
         child: child ?? const SizedBox.shrink(),
       ),
-      home: SplashScreen(
-        onFinished: _finishSplash,
-      ),
+      home: SplashScreen(onFinished: _finishSplash),
     );
   }
 }

@@ -4,6 +4,7 @@ const Society = require("../../societies/society/society.model");
 const Staff = require("../staff/staff.model");
 const Unit = require("../../societies/unit/unit.model");
 const { notifySocietyAdmins } = require('../../notifications/notification/adminActivityNotification');
+const { notifySocietySecurity } = require('../../notifications/notification/residentActivityNotification');
 
 
 const createIncident = async (data) => {
@@ -94,14 +95,18 @@ const createIncident = async (data) => {
 
 
     const incident = await incidentRepository.create(data);
-    await notifySocietyAdmins({
+    const notification = {
         societyId: data.societyId,
         title: 'Security incident reported',
         message: `${data.incidentType}: ${data.title}`,
         referenceType: 'SECURITY_INCIDENT',
         referenceId: incident.id,
         data: { incidentId: incident.id, incidentNumber: data.incidentNumber, incidentType: data.incidentType, severity: data.severity },
-    });
+    };
+    await Promise.all([
+        notifySocietyAdmins(notification),
+        notifySocietySecurity(notification),
+    ]);
     return incident;
 };
 

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "717090578536",
+    "project_id": "subhanivas-dd457",
+    "storage_bucket": "subhanivas-dd457.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:717090578536:android:010223467899344afddbdd",
+        "android_client_info": {
+          "package_name": "com.example.housing_society_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBRX3h7lhSOsPAw_NFP_AAAdOTzEQK7SrQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

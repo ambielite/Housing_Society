@@ -76,4 +76,14 @@ const submitBulkPurchaseResponse = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, response, 'Your response has been saved');
 });
 
-module.exports = { getDashboard, getResidentProfile, listSocietyStaff, listNotifications, markNotificationRead, markAllNotificationsRead, clearNotifications, streamEvents, registerCommunityEvent, submitBulkPurchaseResponse };
+const registerPushDevice = asyncHandler(async (req, res) => {
+  const device = await service.registerPushDevice(req.user, req.body);
+  return ApiResponse.success(res, device, 'Push device registered', 201);
+});
+
+const unregisterPushDevice = asyncHandler(async (req, res) => {
+  const result = await service.unregisterPushDevice(req.user, req.body);
+  return ApiResponse.success(res, result, 'Push device unregistered');
+});
+
+module.exports = { getDashboard, getResidentProfile, listSocietyStaff, listNotifications, markNotificationRead, markAllNotificationsRead, clearNotifications, streamEvents, registerCommunityEvent, submitBulkPurchaseResponse, registerPushDevice, unregisterPushDevice };

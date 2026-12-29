@@ -3,11 +3,30 @@ const Staff =
 
 const StaffAttendanceRepository =
     require("./staffAttendance.repository");
+const { notifySocietyAdmins } = require('../../notifications/notification/adminActivityNotification');
 
 const {
     validateCreate,
     validateUpdate
 } = require("./staffAttendance.validation");
+
+const notifyAttendanceAdmins = async (staff, attendance, action) => {
+    await notifySocietyAdmins({
+        societyId: staff.societyId,
+        title: `Security staff ${action}`,
+        message: `${staff.firstName || 'A security staff member'} ${action} on ${attendance.attendanceDate}.`,
+        referenceType: "STAFF_ATTENDANCE",
+        referenceId: attendance.id,
+        data: {
+            attendanceId: attendance.id,
+            staffId: staff.id,
+            staffName: [staff.firstName, staff.lastName].filter(Boolean).join(' '),
+            attendanceDate: attendance.attendanceDate,
+            status: attendance.status,
+            action,
+        },
+    });
+};
 
 
 const createAttendance = async (
@@ -140,6 +159,7 @@ const checkIn = async (
                     status: "PRESENT"
                 });
 
+        await notifyAttendanceAdmins(staff, attendance, "checked in");
         return attendance;
     }
 
@@ -150,7 +170,7 @@ const checkIn = async (
         );
     }
 
-    return await StaffAttendanceRepository
+    attendance = await StaffAttendanceRepository
         .update(
             attendance,
             {
@@ -159,6 +179,8 @@ const checkIn = async (
                 status: "PRESENT"
             }
         );
+    await notifyAttendanceAdmins(staff, attendance, "checked in");
+    return attendance;
 };
 
 
@@ -232,7 +254,7 @@ const checkOut = async (
         )
         : undefined;
 
-    return await StaffAttendanceRepository
+    const updated = await StaffAttendanceRepository
         .update(
             attendance,
             {
@@ -242,6 +264,9 @@ const checkOut = async (
                 ...(overtimeMinutes !== undefined ? { overtimeMinutes } : {})
             }
         );
+    const staff = await Staff.findByPk(attendance.staffId);
+    if (staff) await notifyAttendanceAdmins(staff, updated, "checked out");
+    return updated;
 };
 
 
@@ -275,13 +300,15 @@ const markAbsent = async (
         );
     }
 
-    return await StaffAttendanceRepository
+    const attendance = await StaffAttendanceRepository
         .create({
             staffId,
             attendanceDate,
             status: "ABSENT",
             remarks: remarks || null
         });
+    await notifyAttendanceAdmins(staff, attendance, "marked absent");
+    return attendance;
 };
 
 
@@ -315,13 +342,15 @@ const markLeave = async (
         );
     }
 
-    return await StaffAttendanceRepository
+    const attendance = await StaffAttendanceRepository
         .create({
             staffId,
             attendanceDate,
             status: "ON_LEAVE",
             remarks: remarks || null
         });
+    await notifyAttendanceAdmins(staff, attendance, "placed on leave");
+    return attendance;
 };
 
 

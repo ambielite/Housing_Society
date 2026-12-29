@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../app/theme/app_colors.dart';
+import '../../../../app/push_notification_service.dart';
 import '../../../auth/data/auth_api.dart';
 import '../../../auth/presentation/screens/login_screen.dart';
 import '../../amenities/screens/resident_amenities_screen.dart';
@@ -108,6 +109,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
   @override
   void initState() {
     super.initState();
+    unawaited(PushNotificationService.registerUser(widget.user.accessToken));
     WidgetsBinding.instance.addObserver(this);
     _dashboardFuture = ResidentDashboardApi.load(widget.user.accessToken)
         .then((data) {
@@ -2762,7 +2764,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
             width: 44,
             height: 44,
             fit: BoxFit.contain,
-            semanticLabel: 'ShubhaNivas logo',
+            semanticLabel: 'Subhanivas logo',
           ),
         ),
       ),
@@ -2772,7 +2774,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'ShubhaNivas',
+              'Subhanivas',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -2807,10 +2809,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
           if (value == 'profile') {
             _openProfile();
           } else if (value == 'logout') {
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
-              (_) => false,
-            );
+            unawaited(_signOut());
           }
         },
         itemBuilder: (_) => const [
@@ -2821,6 +2820,15 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
       ),
     ],
   );
+
+  Future<void> _signOut() async {
+    await PushNotificationService.unregisterUser(widget.user.accessToken);
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
+  }
 
   Widget _residentAvatar(ResidentDashboardData? dashboard) {
     final photoPath =

@@ -85,7 +85,7 @@ class _ResidentHomeCareScreenState extends State<ResidentHomeCareScreen> {
       leading: ResidentBackButton(
         onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
       ),
-      title: const Text('ShubhaNivas Home Care'),
+      title: const Text('Subhanivas Home Care'),
       actions: [
         IconButton(
           onPressed: _loading ? null : _load,
@@ -162,7 +162,7 @@ class _ResidentHomeCareScreenState extends State<ResidentHomeCareScreen> {
         ),
         SizedBox(height: 7),
         Text(
-          'ShubhaNivas Home Care helps you coordinate property checks, maintenance and handover services while you are away.',
+          'Subhanivas Home Care helps you coordinate property checks, maintenance and handover services while you are away.',
           style: TextStyle(height: 1.45, color: Color(0xFF65748D)),
         ),
       ],

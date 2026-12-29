@@ -42,7 +42,7 @@ const getMyGuard = asyncHandler(async (req, res) => {
 });
 
 const listMyNotifications = asyncHandler(async (req, res) => {
-  const notifications = await service.listMyNotifications(req.user);
+  const notifications = await service.listMyNotifications(req.user, req.query.includeRead === 'true');
   return ApiResponse.success(res, notifications);
 });
 

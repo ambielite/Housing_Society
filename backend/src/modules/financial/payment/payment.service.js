@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { QueryTypes } = require("sequelize");
 
 const sequelize =
     require("../../../config/database");
@@ -13,6 +14,7 @@ const BillingConfig = require("../billing-config/billingConfig.model");
 const InvoiceRepository = require("../invoice/invoice.repository");
 const Billing = require('../billing/billing.model');
 const Razorpay = require('../../resident-finance/razorpay.service');
+const { notifyRecipientsOfVerifiedPayment } = require('../../notifications/notification/residentActivityNotification');
 
 const LedgerAccount =
     require("../ledger-account/ledgerAccount.model");
@@ -981,6 +983,8 @@ const completePayment = async (
             transaction
         );
 
+        await notifyRecipientsOfVerifiedPayment({ payment, invoice, transaction });
+
         await transaction.commit();
 
         return {
@@ -1323,9 +1327,65 @@ const getById = async (id) => {
 
 const getAll = async (filters) => {
     const payments = await PaymentRepository.findAll(filters);
+    const residentRows = payments.length
+        ? await sequelize.query(
+            `SELECT DISTINCT ON (pay.id)
+                    pay.id AS "paymentId",
+                    NULLIF(TRIM(CONCAT_WS(' ', NULLIF(BTRIM(resident.first_name), ''), NULLIF(BTRIM(resident.last_name), ''))), '') AS "residentName"
+               FROM payments pay
+               LEFT JOIN invoices invoice
+                 ON invoice.id = pay.invoice_id
+                AND invoice.society_id = pay.society_id
+               JOIN residents resident ON resident.society_id = pay.society_id
+               LEFT JOIN owner_units owner_unit
+                 ON pay.member_id IS NULL
+                AND invoice.member_id IS NULL
+                AND owner_unit.society_id = pay.society_id
+                AND owner_unit.unit_id = COALESCE(invoice.unit_id, pay.unit_id)
+                AND owner_unit.owner_id = resident.id
+                AND (owner_unit.status = 'ACTIVE' OR owner_unit.effective_to IS NOT NULL)
+                AND owner_unit.effective_from <= COALESCE(invoice.invoice_date, pay.payment_date)
+                AND (owner_unit.effective_to IS NULL OR owner_unit.effective_to >= COALESCE(invoice.invoice_date, pay.payment_date))
+               LEFT JOIN occupancies occupancy
+                 ON pay.member_id IS NULL
+                AND invoice.member_id IS NULL
+                AND occupancy.society_id = pay.society_id
+                AND occupancy.unit_id = COALESCE(invoice.unit_id, pay.unit_id)
+                AND occupancy.resident_id = resident.id
+                AND (occupancy.is_current = true OR occupancy.billing_end_date IS NOT NULL OR occupancy.end_date IS NOT NULL)
+                AND COALESCE(occupancy.billing_start_date, occupancy.start_date) <= COALESCE(invoice.invoice_date, pay.payment_date)
+                AND (COALESCE(occupancy.billing_end_date, occupancy.end_date) IS NULL
+                     OR COALESCE(occupancy.billing_end_date, occupancy.end_date) >= COALESCE(invoice.invoice_date, pay.payment_date))
+              WHERE pay.id IN (:paymentIds)
+                AND (resident.id = COALESCE(pay.member_id, invoice.member_id)
+                     OR (pay.member_id IS NULL AND invoice.member_id IS NULL
+                         AND (owner_unit.id IS NOT NULL OR occupancy.id IS NOT NULL)))
+              ORDER BY pay.id,
+                       CASE
+                         WHEN resident.id = COALESCE(pay.member_id, invoice.member_id) THEN 0
+                         WHEN owner_unit.ownership_type = 'PRIMARY_OWNER' THEN 1
+                         WHEN owner_unit.id IS NOT NULL THEN 2
+                         WHEN occupancy.occupancy_type = 'OWNER' THEN 3
+                         ELSE 4
+                       END,
+                       GREATEST(owner_unit.effective_from, occupancy.billing_start_date, occupancy.start_date) DESC NULLS LAST,
+                       resident.id`,
+            {
+                replacements: { paymentIds: payments.map((payment) => payment.id) },
+                type: QueryTypes.SELECT,
+            }
+        )
+        : [];
+    const residentNameByPaymentId = new Map(
+        residentRows.map((row) => [row.paymentId, row.residentName || null])
+    );
     const invoiceIds = [...new Set(payments.map((payment) => payment.invoiceId).filter(Boolean))];
     if (!invoiceIds.length) {
-        return payments.map((payment) => ({ ...payment.toJSON(), paymentName: "General Payment" }));
+        return payments.map((payment) => ({
+            ...payment.toJSON(),
+            paymentName: "General Payment",
+            residentName: residentNameByPaymentId.get(payment.id) || null,
+        }));
     }
 
     const [invoices, invoiceItems] = await Promise.all([
@@ -1354,7 +1414,11 @@ const getAll = async (filters) => {
         if (/amenit|amenity reservation/.test(normalizedSource)) paymentName = "Amenities Booking";
         else if (/home[ -]?care|hcare/.test(normalizedSource)) paymentName = "Home Care Package";
         else if (/monthly[ -]fixed|fixed maintenance/.test(normalizedSource)) paymentName = "Monthly Fixed Maintenance";
-        return { ...payment.toJSON(), paymentName };
+        return {
+            ...payment.toJSON(),
+            paymentName,
+            residentName: residentNameByPaymentId.get(payment.id) || null,
+        };
     });
 };
 

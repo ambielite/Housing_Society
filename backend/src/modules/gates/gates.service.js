@@ -54,9 +54,9 @@ const getMyGuard = async (user) => {
   return guard;
 };
 
-const listMyNotifications = async (user) => {
+const listMyNotifications = async (user, includeRead = false) => {
   if (!user?.societyId) return [];
-  return repository.listMyNotifications(user.id, user.societyId);
+  return repository.listMyNotifications(user.id, user.societyId, includeRead);
 };
 
 const markMyNotificationRead = async (user, notificationId) => {

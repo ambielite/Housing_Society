@@ -3,18 +3,20 @@ jest.mock('../src/config/db', () => ({
 }));
 jest.mock('../src/config/database', () => ({
   transaction: jest.fn(),
+  query: jest.fn(),
   close: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../src/modules/financial/billing/billing.repository', () => ({
+  findAll: jest.fn(),
   findById: jest.fn(),
   findIssuedMonthlyMaintenanceDuplicate: jest.fn(),
   lockMonthlyMaintenanceScope: jest.fn(),
 }));
-jest.mock('../src/modules/financial/billing-config/billingConfig.model', () => ({ findByPk: jest.fn() }));
+jest.mock('../src/modules/financial/billing-config/billingConfig.model', () => ({ findByPk: jest.fn(), findOne: jest.fn().mockResolvedValue(null) }));
 jest.mock('../src/modules/financial/ledger-account/ledgerAccount.model', () => ({ findOne: jest.fn() }));
 jest.mock('../src/modules/financial/account/account.model', () => ({ findOne: jest.fn() }));
 jest.mock('../src/modules/financial/accounting-period/accountingPeriod.model', () => ({ findOne: jest.fn() }));
-jest.mock('../src/modules/financial/journal/journal.model', () => ({ findOne: jest.fn(), create: jest.fn() }));
+jest.mock('../src/modules/financial/journal/journal.model', () => ({ findOne: jest.fn(), findAll: jest.fn(), create: jest.fn() }));
 jest.mock('../src/modules/financial/journal/journalLine.model', () => ({ create: jest.fn() }));
 jest.mock('../src/modules/financial/invoice/invoice.service', () => ({
   createInvoice: jest.fn(),
@@ -27,11 +29,20 @@ jest.mock('../src/modules/financial/invoice/invoice.repository', () => ({
   lockUnitFinancialScope: jest.fn(),
   createItem: jest.fn(),
 }));
-jest.mock('../src/modules/financial/invoice/invoice.model', () => ({}));
+jest.mock('../src/modules/financial/invoice/invoice.model', () => ({ findAll: jest.fn() }));
 jest.mock('../src/modules/financial/invoice/invoiceItem.model', () => ({ destroy: jest.fn() }));
-jest.mock('../src/modules/financial/invoice/previousBalance.service', () => ({ hasSourceTable: jest.fn() }));
+jest.mock('../src/modules/financial/invoice/previousBalance.service', () => ({
+  hasSourceTable: jest.fn(),
+  getLivePreviousBalances: jest.fn().mockResolvedValue(new Map()),
+}));
 jest.mock('../src/modules/financial/tax/tax.service', () => ({
   calculateInvoiceTax: jest.fn().mockResolvedValue({ totalTax: 0 }),
+}));
+jest.mock('../src/modules/societies/unit/unit.model', () => ({
+  findOne: jest.fn().mockResolvedValue({ status: 'OCCUPIED' }),
+}));
+jest.mock('../src/modules/notifications/notification/residentActivityNotification', () => ({
+  notifyResidentsOfIssuedBill: jest.fn().mockResolvedValue(['resident-user-a']),
 }));
 
 const sequelize = require('../src/config/database');
@@ -44,12 +55,20 @@ const Journal = require('../src/modules/financial/journal/journal.model');
 const JournalLine = require('../src/modules/financial/journal/journalLine.model');
 const InvoiceService = require('../src/modules/financial/invoice/invoice.service');
 const InvoiceRepository = require('../src/modules/financial/invoice/invoice.repository');
+const Invoice = require('../src/modules/financial/invoice/invoice.model');
+const PreviousBalanceService = require('../src/modules/financial/invoice/previousBalance.service');
+const residentActivityNotification = require('../src/modules/notifications/notification/residentActivityNotification');
 const billingService = require('../src/modules/financial/billing/billing.service');
 
 const makeTransaction = () => ({
   LOCK: { UPDATE: 'UPDATE' },
   finished: undefined,
-  commit: jest.fn(async function commit() { this.finished = 'commit'; }),
+  afterCommitCallbacks: [],
+  afterCommit: jest.fn(function afterCommit(callback) { this.afterCommitCallbacks.push(callback); }),
+  commit: jest.fn(async function commit() {
+    this.finished = 'commit';
+    this.afterCommitCallbacks.forEach((callback) => callback());
+  }),
   rollback: jest.fn(async function rollback() { this.finished = 'rollback'; }),
 });
 
@@ -149,9 +168,38 @@ test('Bill issue creates the shared Invoice, two Journal Lines and commits once'
   expect(invoice.update).toHaveBeenCalledWith({ journalId: journal.id }, { transaction });
   expect(billing.status).toBe('ISSUED');
   expect(billing.journalId).toBe(journal.id);
+  expect(residentActivityNotification.notifyResidentsOfIssuedBill).toHaveBeenCalledWith({
+    billing,
+    invoice,
+    transaction,
+  });
   expect(transaction.commit).toHaveBeenCalledTimes(1);
   expect(transaction.rollback).not.toHaveBeenCalled();
   expect(result).toBe(billing);
+});
+
+test('billing list maps resident names by bill id and leaves unmatched bills blank', async () => {
+  const makeListBill = (id, unitId) => ({
+    id,
+    societyId: 'society-a',
+    unitId,
+    previousBalance: '0.00',
+    toJSON: () => ({ id, unitId, previousBalance: '0.00' }),
+  });
+  const bills = [makeListBill('bill-a', 'unit-a'), makeListBill('bill-b', 'unit-b')];
+  billingRepository.findAll.mockResolvedValue(bills);
+  sequelize.query.mockResolvedValue([{ billingId: 'bill-a', residentName: 'Anita Shah' }]);
+  Invoice.findAll.mockResolvedValue([]);
+  Journal.findAll.mockResolvedValue([]);
+  PreviousBalanceService.getLivePreviousBalances.mockResolvedValue(new Map());
+
+  const result = await billingService.getAll({ societyId: 'society-a' });
+
+  expect(sequelize.query).toHaveBeenCalledWith(
+    expect.stringContaining('owner_units'),
+    expect.objectContaining({ replacements: { billingIds: ['bill-a', 'bill-b'] } }),
+  );
+  expect(result.map((bill) => bill.residentName)).toEqual(['Anita Shah', null]);
 });
 
 test('first BR-MNT-001 bill issues and checks duplicates after acquiring the unit lock', async () => {

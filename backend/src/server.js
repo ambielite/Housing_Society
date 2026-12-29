@@ -26,6 +26,8 @@ const startMoveOutEffectiveDateJob =
 
 const startNotificationJob =
     require("./jobs/notification.job").startNotificationJob;
+const startMobilePushNotificationJob =
+    require("./jobs/mobilePushNotification.job").startMobilePushNotificationJob;
 const startCommunityVotingJob = require("./jobs/communityVoting.job").startCommunityVotingJob;
 const startNoticesJob = require("./jobs/notices.job").startNoticesJob;
 const startKidsActivityRegistrationDeadlineJob = require("./jobs/kidsActivityRegistrationDeadline.job").startKidsActivityRegistrationDeadlineJob;
@@ -84,6 +86,7 @@ const startServer = async () => {
                 startAssetLifecycleJob();
                 startMoveOutEffectiveDateJob();
                 startNotificationJob();
+                startMobilePushNotificationJob();
                 startCommunityVotingJob();
                 startNoticesJob();
                 startKidsActivityRegistrationDeadlineJob();

@@ -3,6 +3,7 @@ const { query } = require('../../config/db');
 const repository = require('./visitors.repository');
 const gatesRepository = require('../gates/gates.repository');
 const { notifySocietyAdmins } = require('../notifications/notification/adminActivityNotification');
+const { notifyResidentUser, notifySocietySecurity } = require('../notifications/notification/residentActivityNotification');
 const deliveriesRepository = require('../deliveries/deliveries.repository');
 
 const requireResidentId = async (user) => {
@@ -137,6 +138,14 @@ const createResidentInvite = async (user, { name, phone, visitorType, expectedFr
     data: { passId: pass.id, inviteId: invite.id, visitorName: profile.name || name, unitId: destination.unit_id },
     excludeUserId: user.id,
   });
+  await notifySocietySecurity({
+    societyId,
+    title: 'Visitor invite approved',
+    message: `${profile.name || name} was pre-approved to visit a resident home.`,
+    referenceType: 'VISITOR_PASS',
+    referenceId: pass.id,
+    data: { passId: pass.id, inviteId: invite.id, visitorName: profile.name || name, unitId: destination.unit_id },
+  });
   return invite;
 };
 
@@ -214,6 +223,33 @@ const createPass = async ({ inviteId, visitorProfileId, gateId, passNo, unitId, 
     referenceId: pass.id,
     data: { passId: pass.id, passNo: pass.pass_no || passNo, visitorName: profile.name, unitId: unitId || null },
   });
+  await notifySocietySecurity({
+    societyId: gate.society_id,
+    title: 'Visitor pass issued at the gate',
+    message: `${profile.name || 'A visitor'} was issued visitor pass ${pass.pass_no || passNo}.`,
+    referenceType: 'VISITOR_PASS',
+    referenceId: pass.id,
+    data: { passId: pass.id, passNo: pass.pass_no || passNo, visitorName: profile.name, unitId: unitId || null },
+  });
+  if (residentId) {
+    const resident = await query(
+      `SELECT user_id FROM residents
+        WHERE id = $1 AND society_id = $2 AND status = 'ACTIVE' AND user_id IS NOT NULL
+        LIMIT 1`,
+      [residentId, gate.society_id],
+    );
+    if (resident.rows[0]?.user_id) {
+      await notifyResidentUser({
+        societyId: gate.society_id,
+        userId: resident.rows[0].user_id,
+        title: 'Visitor pass issued',
+        message: `${profile.name || 'A visitor'} was issued visitor pass ${pass.pass_no || passNo}.`,
+        referenceType: 'VISITOR_PASS',
+        referenceId: pass.id,
+        data: { passId: pass.id, passNo: pass.pass_no || passNo, visitorName: profile.name, unitId: unitId || null },
+      });
+    }
+  }
   return pass;
 };
 

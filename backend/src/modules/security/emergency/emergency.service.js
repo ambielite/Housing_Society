@@ -11,6 +11,7 @@ const Staff =
 const Unit =
     require("../../societies/unit/unit.model");
 const { notifySocietyAdmins } = require('../../notifications/notification/adminActivityNotification');
+const { notifySocietySecurity } = require('../../notifications/notification/residentActivityNotification');
 
 
 const createEmergency = async (data) => {
@@ -155,14 +156,18 @@ const createEmergency = async (data) => {
 
 
     const emergency = await emergencyRepository.create(data);
-    await notifySocietyAdmins({
+    const notification = {
         societyId: data.societyId,
         title: 'Security emergency reported',
         message: `${data.emergencyType}: ${data.title}`,
         referenceType: 'SECURITY_EMERGENCY',
         referenceId: emergency.id,
         data: { emergencyId: emergency.id, emergencyNumber: data.emergencyNumber, emergencyType: data.emergencyType },
-    });
+    };
+    await Promise.all([
+        notifySocietyAdmins(notification),
+        notifySocietySecurity(notification),
+    ]);
     return emergency;
 };
 

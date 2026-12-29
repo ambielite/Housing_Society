@@ -1,4 +1,4 @@
-const { Op } = require("sequelize");
+const { Op, QueryTypes } = require("sequelize");
 
 const sequelize =
     require("../../../config/database");
@@ -42,6 +42,7 @@ const InvoiceRepository =
     require("../invoice/invoice.repository");
 const Invoice = require("../invoice/invoice.model");
 const PreviousBalanceService = require("../invoice/previousBalance.service");
+const { notifyResidentsOfIssuedBill } = require("../../notifications/notification/residentActivityNotification");
 
 const TaxService =
     require("../tax/tax.service");
@@ -1284,6 +1285,8 @@ const issueBilling = async (
             transaction
         });
 
+        await notifyResidentsOfIssuedBill({ billing, invoice, transaction });
+
 
         if (ownsTransaction) {
             await transaction.commit();
@@ -1336,6 +1339,52 @@ const getAll = async ({
 
 
     const bills = await repository.findAll(where);
+    const residentRows = bills.length
+        ? await sequelize.query(
+            `SELECT DISTINCT ON (billing.id)
+                    billing.id AS "billingId",
+                    NULLIF(TRIM(CONCAT_WS(' ', NULLIF(BTRIM(resident.first_name), ''), NULLIF(BTRIM(resident.last_name), ''))), '') AS "residentName"
+               FROM billings billing
+               JOIN residents resident ON resident.society_id = billing.society_id
+               LEFT JOIN owner_units owner_unit
+                 ON billing.member_id IS NULL
+                AND owner_unit.society_id = billing.society_id
+                AND owner_unit.unit_id = billing.unit_id
+                AND owner_unit.owner_id = resident.id
+                AND (owner_unit.status = 'ACTIVE' OR owner_unit.effective_to IS NOT NULL)
+                AND owner_unit.effective_from <= billing.bill_date
+                AND (owner_unit.effective_to IS NULL OR owner_unit.effective_to >= billing.bill_date)
+               LEFT JOIN occupancies occupancy
+                 ON billing.member_id IS NULL
+                AND occupancy.society_id = billing.society_id
+                AND occupancy.unit_id = billing.unit_id
+                AND occupancy.resident_id = resident.id
+                AND (occupancy.is_current = true OR occupancy.billing_end_date IS NOT NULL OR occupancy.end_date IS NOT NULL)
+                AND COALESCE(occupancy.billing_start_date, occupancy.start_date) <= billing.bill_date
+                AND (COALESCE(occupancy.billing_end_date, occupancy.end_date) IS NULL
+                     OR COALESCE(occupancy.billing_end_date, occupancy.end_date) >= billing.bill_date)
+              WHERE billing.id IN (:billingIds)
+                AND (resident.id = billing.member_id
+                     OR (billing.member_id IS NULL AND (owner_unit.id IS NOT NULL OR occupancy.id IS NOT NULL)))
+              ORDER BY billing.id,
+                       CASE
+                         WHEN resident.id = billing.member_id THEN 0
+                         WHEN owner_unit.ownership_type = 'PRIMARY_OWNER' THEN 1
+                         WHEN owner_unit.id IS NOT NULL THEN 2
+                         WHEN occupancy.occupancy_type = 'OWNER' THEN 3
+                         ELSE 4
+                       END,
+                       GREATEST(owner_unit.effective_from, occupancy.billing_start_date, occupancy.start_date) DESC NULLS LAST,
+                       resident.id`,
+            {
+                replacements: { billingIds: bills.map((billing) => billing.id) },
+                type: QueryTypes.SELECT,
+            }
+        )
+        : [];
+    const residentNameByBillingId = new Map(
+        residentRows.map((row) => [row.billingId, row.residentName || null])
+    );
     const businessDate = getSocietyBusinessDate();
     const invoices = bills.length
         ? await Invoice.findAll({ where: { billingId: { [Op.in]: bills.map((bill) => bill.id) } } })
@@ -1362,6 +1411,7 @@ const getAll = async ({
         const penaltyJournal = penaltyJournalByBillingId.get(billing.id);
         return {
             ...billing.toJSON(),
+            residentName: residentNameByBillingId.get(billing.id) || null,
             previousBalance: liveBalance ? liveBalance.amount : Number(billing.previousBalance || 0),
             previousBalanceSources: liveBalance?.sources || [],
             penaltyAppliedAt: penaltyJournal?.postedAt || penaltyJournal?.transactionDate || null,

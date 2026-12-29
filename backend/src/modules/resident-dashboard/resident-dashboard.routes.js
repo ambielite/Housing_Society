@@ -11,6 +11,8 @@ router.get('/notifications', authenticate, controller.listNotifications);
 router.patch('/notifications/read-all', authenticate, controller.markAllNotificationsRead);
 router.delete('/notifications', authenticate, controller.clearNotifications);
 router.patch('/notifications/:id/read', authenticate, controller.markNotificationRead);
+router.post('/push-devices', authenticate, controller.registerPushDevice);
+router.delete('/push-devices', authenticate, controller.unregisterPushDevice);
 router.post('/community-events/:eventId/register', authenticate, controller.registerCommunityEvent);
 router.post('/bulk-purchases/:pollId/respond', authenticate, controller.submitBulkPurchaseResponse);
 router.get('/', authenticate, controller.getDashboard);

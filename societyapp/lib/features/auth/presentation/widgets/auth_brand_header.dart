@@ -65,7 +65,7 @@ class AuthBrandHeader extends StatelessWidget {
                   ),
                 const Spacer(),
                 const Text(
-                  'ShubhaNivas',
+                  'Subhanivas',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Color(0xFFFFD000),

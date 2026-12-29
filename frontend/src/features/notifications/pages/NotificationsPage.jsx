@@ -35,6 +35,7 @@ export default function NotificationsPage() {
     const active = section || "overview";
     const [data, setData] = useState({ notifications: [], templates: [], preferences: [], broadcasts: [], residents: [], towers: [] });
     const [loading, setLoading] = useState(true);
+    const [notificationStatsAvailable, setNotificationStatsAvailable] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useDashboardFeedback('', 'error');
     const [notice, setNotice] = useDashboardFeedback('', 'success');
@@ -56,6 +57,7 @@ export default function NotificationsPage() {
             ["towers", () => axiosClient.get("/towers", { params: societyId() ? { societyId: societyId() } : {} })]
         ];
         const settled = await Promise.allSettled(requests.map(([, request]) => request()));
+        setNotificationStatsAvailable(settled[0]?.status === "fulfilled");
         const next = {}; const failures = [];
         settled.forEach((result, index) => {
             const [key] = requests[index];
@@ -141,11 +143,11 @@ export default function NotificationsPage() {
         return resident.displayName || [resident.firstName, resident.middleName, resident.lastName].filter(Boolean).join(" ") || resident.email || resident.mobile || "Resident";
     };
     const stats = [
-        ["Total notifications", notifications.length, Bell],
-        ["Queued", notifications.filter((item) => ["PENDING", "PROCESSING"].includes(item.status)).length, Activity],
-        ["Delivered", notifications.filter((item) => item.status === "DELIVERED").length, CheckCheck],
-        ["Unread", notifications.filter((item) => !item.isRead).length, Mail],
-        ["Failed", notifications.filter((item) => item.status === "FAILED").length, CircleAlert]
+        { label: "Total notifications", count: notifications.length, Icon: Bell, tone: "violet" },
+        { label: "Queued", count: notifications.filter((item) => ["PENDING", "PROCESSING"].includes(item.status)).length, Icon: Activity, tone: "green" },
+        { label: "Delivered", count: notifications.filter((item) => item.status === "DELIVERED").length, Icon: CheckCheck, tone: "blue" },
+        { label: "Unread", count: notifications.filter((item) => !item.isRead).length, Icon: Mail, tone: "amber" },
+        { label: "Failed", count: notifications.filter((item) => item.status === "FAILED").length, Icon: CircleAlert, tone: "rose" }
     ];
     const filteredRows = useMemo(() => {
         let source = active === "templates" ? templates : active === "preferences" ? preferences : active === "broadcasts" ? broadcasts : notifications;
@@ -289,7 +291,13 @@ export default function NotificationsPage() {
         <nav className="security-tabs" aria-label="Notification sections">{sections.map(([key, label, Icon]) => <button key={key} type="button" className={active === key ? "active" : ""} onClick={() => { setActive(key); setSearch(""); setFilter("ALL"); }}><Icon size={16}/>{label}</button>)}</nav>
 
         {active === "overview" ? <>
-            <div className="society-stats notification-stats">{stats.map(([label, count, Icon]) => <article className="society-stat-card" key={label}><span className="society-stat-icon society-stat-icon-blue"><Icon size={18}/></span><div><span className="society-stat-label">{label}</span><strong>{loading ? "—" : count}</strong></div></article>)}</div>
+            <div className="society-stats notification-stats" aria-label="Notification summary">{stats.map(({ label, count, Icon, tone }) => {
+                const displayCount = loading || !notificationStatsAvailable ? "—" : count;
+                return <article className={`society-stat-card notification-stat-card notification-stat-${tone}`} key={label} aria-label={`${label}: ${displayCount}`}>
+                    <span className="notification-stat-icon"><Icon size={18}/></span>
+                    <div className="notification-stat-copy"><span className="notification-stat-label">{label}</span><strong>{displayCount}</strong></div>
+                </article>;
+            })}</div>
             <div className="notification-dashboard-grid">
                 <section className="society-list-panel"><div className="society-list-heading"><div><h2>Delivery by channel</h2><p>Current notification volume grouped by delivery channel.</p></div></div><div className="notification-channel-list">{channels.map((channel) => { const Icon = channelIcons[channel]; const total = notifications.filter((item) => item.channel === channel).length; const delivered = notifications.filter((item) => item.channel === channel && item.status === "DELIVERED").length; return <div key={channel}><span className="notification-channel-icon"><Icon size={16}/></span><strong>{titleCase(channel)}</strong><div className="notification-meter"><span style={{ width: `${total ? Math.max(8, Math.round(delivered / total * 100)) : 0}%` }}/></div><small>{delivered} / {total} delivered</small></div>; })}</div></section>
                 <section className="society-list-panel"><div className="society-list-heading"><div><h2>Recent activity</h2><p>Latest queued and completed notifications.</p></div><button className="notification-text-link" onClick={() => setActive("notifications")}>View all <ChevronRight size={14}/></button></div><div className="notification-recent-list">{notifications.slice(0, 5).map((item) => <article key={item.id}><span className={`notification-status-dot ${String(item.status).toLowerCase()}`}/><div><strong>{item.title || item.subject || titleCase(item.notificationType)}</strong><small>{titleCase(item.channel)} · {dateTime(item.created_at)}</small></div><span className={`notification-status ${String(item.status).toLowerCase()}`}>{titleCase(item.status)}</span></article>)}{!loading && !notifications.length && <p className="notification-empty-inline">No notifications have been created yet.</p>}</div></section>
