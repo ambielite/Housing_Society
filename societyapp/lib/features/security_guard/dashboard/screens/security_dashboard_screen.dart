@@ -195,6 +195,7 @@ class _SecurityHomeState extends State<_SecurityHome>
   int _tab = 0;
   int _deliveryTab = 0;
   String _visitorFilter = 'ALL';
+  bool _signingOut = false;
   late Future<_GuardSnapshot> _snapshot;
   _GuardSnapshot? _loadedSnapshot;
   Timer? _deliverySyncTimer;
@@ -2487,13 +2488,15 @@ class _SecurityHomeState extends State<_SecurityHome>
   }
 
   void _signOut() {
-    unawaited(_signOutAfterPushUnregister());
+    if (_signingOut) return;
+    _signingOut = true;
+    unawaited(_signOutAndClearSession());
   }
 
-  Future<void> _signOutAfterPushUnregister() async {
-    await PushNotificationService.unregisterUser(widget.user.accessToken);
+  Future<void> _signOutAndClearSession() async {
+    await AuthApi.logout();
     if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
       (_) => false,
     );

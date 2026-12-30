@@ -9,7 +9,6 @@ import '../features/security_guard/dashboard/screens/security_dashboard_screen.d
 import '../features/auth/presentation/screens/login_screen.dart';
 import '../features/auth/presentation/screens/splash_screen.dart';
 import 'theme/app_theme.dart';
-import 'push_notification_service.dart';
 
 final _appNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -28,7 +27,7 @@ class _SocietyAppState extends State<SocietyApp> {
     super.initState();
 
     _sessionSubscription = SessionManager.onExpired.listen((_) {
-      unawaited(PushNotificationService.unregisterCurrentUser());
+      unawaited(AuthApi.logout());
       _appNavigatorKey.currentState?.pushAndRemoveUntil(
         MaterialPageRoute<void>(
           builder: (_) => const LoginScreen(sessionExpired: true),
@@ -40,10 +39,13 @@ class _SocietyAppState extends State<SocietyApp> {
 
   Future<void> _finishSplash() async {
     AuthenticatedUser? user;
+    final restoreGeneration = SessionManager.generation;
 
     while (mounted) {
+      if (!SessionManager.isCurrentGeneration(restoreGeneration)) return;
       try {
         user = await AuthApi.restoreSession();
+        if (!SessionManager.isCurrentGeneration(restoreGeneration)) return;
         break;
       } catch (e) {
         debugPrint('Session restore failed: $e');

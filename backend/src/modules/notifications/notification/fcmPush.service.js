@@ -76,6 +76,11 @@ const toFcmData = (notification) => {
 };
 
 const sendToDevice = async (notification, device) => {
+  if (device.identifier_type !== 'TOKEN') {
+    const error = new Error('Device does not contain an FCM registration token');
+    error.fcmStatus = 'UNREGISTERED';
+    throw error;
+  }
   const account = getServiceAccount();
   if (!account) throw new Error('Firebase push credentials are not configured');
   const token = await getAccessToken(account);
@@ -89,7 +94,7 @@ const sendToDevice = async (notification, device) => {
       },
       body: JSON.stringify({
         message: {
-          ...(device.identifier_type === 'FID' ? { fid: device.token } : { token: device.token }),
+          token: device.token,
           notification: {
             title: notification.title || notification.subject || 'Subhanivas',
             body: notification.message || 'You have a new notification.',

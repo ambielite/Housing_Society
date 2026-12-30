@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:housing_society_app/app/session_manager.dart';
+import 'package:housing_society_app/app/push_notification_service.dart';
 import 'package:housing_society_app/app/token_storage.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('API_BASE_URL');
@@ -189,15 +190,39 @@ class AuthApi {
 
 
   static Future<String>? _refreshInFlight;
+  static int? _refreshGeneration;
 
   static Future<String> refreshAccessToken() {
-    return _refreshInFlight ??= _performRefresh().whenComplete(() {
-      _refreshInFlight = null;
+    final generation = SessionManager.generation;
+    if (SessionManager.logoutRequested) {
+      return Future<String>.error(
+        const AuthException('The session has ended. Please sign in again.'),
+      );
+    }
+
+    final existing = _refreshInFlight;
+    if (existing != null && _refreshGeneration == generation) return existing;
+
+    late final Future<String> request;
+    request = _performRefresh(generation).whenComplete(() {
+      if (identical(_refreshInFlight, request)) {
+        _refreshInFlight = null;
+        _refreshGeneration = null;
+      }
     });
+    _refreshInFlight = request;
+    _refreshGeneration = generation;
+    return request;
   }
 
-  static Future<String> _performRefresh() async {
+  static Future<String> _performRefresh(int generation) async {
+    if (!SessionManager.isCurrentGeneration(generation)) {
+      throw const AuthException('The session has ended. Please sign in again.');
+    }
     final refreshToken = await TokenStorage.getRefreshToken();
+    if (!SessionManager.isCurrentGeneration(generation)) {
+      throw const AuthException('The session has ended. Please sign in again.');
+    }
 
     if (refreshToken == null || refreshToken.isEmpty) {
       await TokenStorage.clearTokens();
@@ -245,6 +270,12 @@ class AuthApi {
         throw const AuthException('Invalid refresh response.');
       }
 
+      final storedRefreshToken = await TokenStorage.getRefreshToken();
+      if (!SessionManager.isCurrentGeneration(generation) ||
+          storedRefreshToken != refreshToken) {
+        throw const AuthException('The session has ended. Please sign in again.');
+      }
+
       await TokenStorage.saveTokens(
         accessToken: accessToken,
         refreshToken: newRefreshToken,
@@ -262,25 +293,84 @@ class AuthApi {
     }
   }
 
-  static Future<void> logout() async {
-    final refreshToken = await TokenStorage.getRefreshToken();
+  static Future<void>? _logoutInFlight;
+  static int? _logoutCompletedGeneration;
+
+  static Future<void> logout() {
+    final existing = _logoutInFlight;
+    if (existing != null) return existing;
+    SessionManager.beginLogout();
+    final generation = SessionManager.generation;
+    if (_logoutCompletedGeneration == generation) return Future<void>.value();
+
+    late final Future<void> request;
+    request = _performLogout().whenComplete(() {
+      if (identical(_logoutInFlight, request)) {
+        _logoutInFlight = null;
+        _logoutCompletedGeneration = generation;
+      }
+    });
+    _logoutInFlight = request;
+    return request;
+  }
+
+  static Future<void> _performLogout() async {
+    String? accessToken;
+    String? refreshToken;
+    try {
+      accessToken = await TokenStorage.getAccessToken();
+      refreshToken = await TokenStorage.getRefreshToken();
+    } catch (_) {
+      // Push cleanup may still use its in-memory registration token.
+    }
 
     try {
-      if (refreshToken != null && refreshToken.isNotEmpty) {
-        await _post('/auth/logout', {
-          'refreshToken': refreshToken,
-        });
-      }
-    } catch (_) {
-      // Always complete local logout.
-    } finally {
       await TokenStorage.clearTokens();
+    } catch (_) {
+      // Continue with remote cleanup; retry local clearing in finally.
+    }
+
+    final operations = <Future<void>>[
+      () async {
+        try {
+          final cleanup = accessToken != null && accessToken.isNotEmpty
+              ? PushNotificationService.unregisterUser(accessToken)
+              : PushNotificationService.unregisterCurrentUser();
+          await cleanup.timeout(const Duration(seconds: 8));
+        } catch (_) {
+          // Push cleanup must never hold up local logout or navigation.
+        }
+      }(),
+    ];
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      operations.add(() async {
+        try {
+          await _post('/auth/logout', {
+            'refreshToken': refreshToken,
+          }).timeout(const Duration(seconds: 8));
+        } catch (_) {
+          // Local logout remains complete if the backend is unavailable.
+        }
+      }());
+    }
+
+    try {
+      await Future.wait(operations);
+    } finally {
+      try {
+        await TokenStorage.clearTokens();
+      } catch (_) {
+        // The logout generation still blocks in-process session restoration.
+      }
     }
   }
 
 
   static Future<AuthenticatedUser?> restoreSession() async {
+    final generation = SessionManager.generation;
+    if (SessionManager.logoutRequested) return null;
     var accessToken = await TokenStorage.getAccessToken();
+    if (!SessionManager.isCurrentGeneration(generation)) return null;
 
     if (accessToken == null || accessToken.isEmpty) {
       return null;
@@ -305,6 +395,7 @@ class AuthApi {
               headers: {'Authorization': 'Bearer $accessToken'},
             ).timeout(const Duration(seconds: 20))
           : response;
+      if (!SessionManager.isCurrentGeneration(generation)) return null;
 
       if (profileResponse.statusCode < 200 ||
           profileResponse.statusCode >= 300) {
@@ -315,13 +406,14 @@ class AuthApi {
       final user = body['data'] as Map<String, dynamic>?;
 
       if (user == null) return null;
+      if (!SessionManager.isCurrentGeneration(generation)) return null;
 
       final firstName = (user['first_name'] ?? user['firstName'] ?? '').toString();
       final lastName = (user['last_name'] ?? user['lastName'] ?? '').toString();
 
       return AuthenticatedUser(
         userId: (user['id'] ?? '').toString(),
-        name: '${firstName} ${lastName}'.trim(),
+        name: '$firstName $lastName'.trim(),
         email: (user['email'] ?? '').toString(),
         accessToken: accessToken,
         roles: (user['roles'] as List<dynamic>? ?? const [])

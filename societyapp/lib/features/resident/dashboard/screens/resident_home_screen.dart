@@ -61,6 +61,7 @@ class ResidentHomeScreen extends StatefulWidget {
 class _ResidentHomeScreenState extends State<ResidentHomeScreen>
     with WidgetsBindingObserver {
   int _selectedTab = 0;
+  bool _signingOut = false;
   _ResidentSection _activeSection = _ResidentSection.home;
   final List<_ResidentSection> _sectionHistory = [];
   late Future<ResidentDashboardData> _dashboardFuture;
@@ -2822,9 +2823,11 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen>
   );
 
   Future<void> _signOut() async {
-    await PushNotificationService.unregisterUser(widget.user.accessToken);
+    if (_signingOut) return;
+    _signingOut = true;
+    await AuthApi.logout();
     if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
       (_) => false,
     );
