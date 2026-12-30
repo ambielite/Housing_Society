@@ -98,14 +98,14 @@ const clearResidentNotifications = async (user) => {
 };
 
 const registerPushDevice = async (user, payload = {}) => {
-  const token = String(payload.token || '').trim();
-  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const fid = String(payload.fid || '').trim();
+  const tokenHash = crypto.createHash('sha256').update(fid).digest('hex');
   const platform = String(payload.platform || '').trim().toLowerCase();
   const identifierType = String(payload.identifierType || 'FID').trim().toUpperCase();
   if (!user?.id || !user?.societyId) throw new ApiError(403, 'Your account is not linked to a society');
-  if (token.length < 20 || token.length > 4096) throw new ApiError(400, 'A valid device token is required');
+  if (fid.length < 20 || fid.length > 4096) throw new ApiError(400, 'A valid Firebase Installation ID is required');
   if (!['android', 'ios'].includes(platform)) throw new ApiError(400, 'Platform must be android or ios');
-  if (!['FID', 'TOKEN'].includes(identifierType)) throw new ApiError(400, 'Identifier type must be FID or TOKEN');
+  if (identifierType !== 'FID') throw new ApiError(400, 'Identifier type must be FID');
 
   await query(
     `UPDATE notification_push_deliveries SET status = 'FAILED',
@@ -123,15 +123,15 @@ const registerPushDevice = async (user, payload = {}) => {
        token = EXCLUDED.token, identifier_type = EXCLUDED.identifier_type,
        is_active = true, last_seen_at = now(), updated_at = now()
      RETURNING id, platform, last_seen_at`,
-    [user.id, user.societyId, token, tokenHash, identifierType, platform],
+    [user.id, user.societyId, fid, tokenHash, 'FID', platform],
   );
   return result.rows[0];
 };
 
 const unregisterPushDevice = async (user, payload = {}) => {
-  const token = String(payload.token || '').trim();
-  if (!user?.id || !user?.societyId || !token) return { updatedCount: 0 };
-  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const fid = String(payload.fid || '').trim();
+  if (!user?.id || !user?.societyId || !fid) return { updatedCount: 0 };
+  const tokenHash = crypto.createHash('sha256').update(fid).digest('hex');
   await query(
     `UPDATE notification_push_deliveries SET status = 'FAILED',
        last_error = 'Device signed out before delivery', updated_at = now()

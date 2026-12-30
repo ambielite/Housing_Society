@@ -76,8 +76,8 @@ const toFcmData = (notification) => {
 };
 
 const sendToDevice = async (notification, device) => {
-  if (device.identifier_type !== 'TOKEN') {
-    const error = new Error('Device does not contain an FCM registration token');
+  if (device.identifier_type !== 'FID') {
+    const error = new Error('Device does not contain a Firebase Installation ID');
     error.fcmStatus = 'UNREGISTERED';
     throw error;
   }
@@ -94,7 +94,7 @@ const sendToDevice = async (notification, device) => {
       },
       body: JSON.stringify({
         message: {
-          token: device.token,
+          fid: device.token,
           notification: {
             title: notification.title || notification.subject || 'Subhanivas',
             body: notification.message || 'You have a new notification.',

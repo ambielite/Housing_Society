@@ -1,6 +1,6 @@
 # Subhanivas Firebase Cloud Messaging setup
 
-The app accepts Firebase client settings through build-time defines, so Firebase API keys and app IDs do not need to be committed to this repository. It registers Firebase Cloud Messaging (FCM) registration tokens with the backend. Create Android and iOS apps in the same Firebase project and configure APNs for the iOS app in Firebase Console.
+The app accepts Firebase client settings through build-time defines, so Firebase API keys and app IDs do not need to be committed to this repository. It registers Firebase Installation IDs (FIDs) with the backend. Create Android and iOS apps in the same Firebase project and configure APNs for the iOS app in Firebase Console.
 
 ## Backend
 
@@ -9,7 +9,7 @@ Set one protected backend environment variable from the Firebase service-account
 - `FIREBASE_SERVICE_ACCOUNT_JSON`: the JSON document as a string, or
 - `FIREBASE_SERVICE_ACCOUNT_BASE64`: the base64-encoded JSON document.
 
-Never commit this service-account credential. Apply the database migration with the existing `npm run db:migrate` command. The server then registers mobile FCM tokens, creates one push-delivery record per notification/device pair, and delivers queued notifications through FCM HTTP v1.
+Never commit this service-account credential. Apply the database migration with the existing `npm run db:migrate` command. The server then registers mobile FIDs, creates one push-delivery record per notification/device pair, and delivers queued notifications through FCM HTTP v1 using the `fid` target field.
 
 ## Android and iOS build defines
 

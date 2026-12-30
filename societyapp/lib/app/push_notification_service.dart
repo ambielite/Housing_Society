@@ -27,10 +27,13 @@ class PushNotificationService {
       FlutterLocalNotificationsPlugin();
   static FirebaseMessaging? _messaging;
   static String? _accessToken;
-  static String? _fcmToken;
+  static String? _installationId;
   static Future<bool>? _initializationFuture;
   static int _registrationGeneration = 0;
   static Future<void> _deviceApiQueue = Future<void>.value();
+  static Completer<void>? _registrationCompleter;
+  static int? _registrationCompleterGeneration;
+  static Completer<String>? _unregisterInstallationIdCompleter;
 
   static String get _apiBaseUrl => _configuredApiBaseUrl.isNotEmpty
       ? _configuredApiBaseUrl
@@ -77,16 +80,33 @@ class PushNotificationService {
         onError: (Object error) =>
             debugPrint('Push message listener error: $error'),
       );
-      // ignore: deprecated_member_use
-      messaging.onTokenRefresh.listen((token) {
+      messaging.onRegistered.listen((installationId) {
         final accessToken = _accessToken;
         final generation = _registrationGeneration;
-        if (accessToken == null || token.isEmpty) return;
-        _fcmToken = token;
-        debugPrint(
-          'FCM registration token refreshed for an authenticated user',
+        final unregisterCompleter = _unregisterInstallationIdCompleter;
+        if (accessToken == null) {
+          if (unregisterCompleter != null && !unregisterCompleter.isCompleted) {
+            unregisterCompleter.complete(installationId);
+          }
+          return;
+        }
+        if (installationId.isEmpty ||
+            !_isCurrentRegistration(generation, accessToken)) {
+          return;
+        }
+        _installationId = installationId;
+        debugPrint('FCM installation ID received for active user');
+        unawaited(
+          _handleRegisteredInstallationId(
+            accessToken,
+            installationId,
+            generation,
+          ),
         );
-        unawaited(_registerFcmToken(accessToken, token, generation));
+      });
+      messaging.onUnregistered.listen((installationId) {
+        if (_installationId == installationId) _installationId = null;
+        debugPrint('FCM installation ID unregistered');
       });
       return true;
     } catch (error) {
@@ -115,19 +135,19 @@ class PushNotificationService {
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
       await _messaging!.setAutoInitEnabled(true);
       if (!_isCurrentRegistration(generation, accessToken)) return;
+      final completer = Completer<void>();
+      _registrationCompleter = completer;
+      _registrationCompleterGeneration = generation;
       await _messaging!.register();
-      // ignore: deprecated_member_use
-      final token = await _messaging!.getToken();
       if (!_isCurrentRegistration(generation, accessToken)) return;
-      _fcmToken = token;
-      debugPrint(
-        'FCM registration token available: ${token != null && token.isNotEmpty}',
-      );
-      if (token != null && token.isNotEmpty) {
-        await _registerFcmToken(accessToken, token, generation);
-      }
+      await completer.future.timeout(const Duration(seconds: 15));
     } catch (error) {
       debugPrint('Push device registration failed: $error');
+    } finally {
+      if (_registrationCompleterGeneration == generation) {
+        _registrationCompleter = null;
+        _registrationCompleterGeneration = null;
+      }
     }
   }
 
@@ -137,14 +157,28 @@ class PushNotificationService {
   static Future<void> _unregisterUser(String? accessToken) async {
     _registrationGeneration++;
     _accessToken = null;
-    String? token;
+    var installationId = _installationId;
     try {
       if (!await initialize()) return;
-      // ignore: deprecated_member_use
-      token = await _messaging!.getToken() ?? _fcmToken;
-      debugPrint('FCM token available for unregister: ${token != null && token.isNotEmpty}');
+      if (installationId == null || installationId.isEmpty) {
+        final completer = Completer<String>();
+        _unregisterInstallationIdCompleter = completer;
+        try {
+          await _messaging!.register();
+          installationId = await completer.future.timeout(
+            const Duration(seconds: 15),
+          );
+        } finally {
+          if (identical(_unregisterInstallationIdCompleter, completer)) {
+            _unregisterInstallationIdCompleter = null;
+          }
+        }
+      }
+      debugPrint(
+        'FCM installation ID available for unregister: ${installationId.isNotEmpty}',
+      );
       if (accessToken != null && accessToken.isNotEmpty &&
-          token != null && token.isNotEmpty) {
+          installationId.isNotEmpty) {
         await _serializeDeviceApi(() async {
           final response = await http
               .delete(
@@ -153,7 +187,7 @@ class PushNotificationService {
                   'Authorization': 'Bearer $accessToken',
                   'Content-Type': 'application/json',
                 },
-                body: jsonEncode({'token': token}),
+                body: jsonEncode({'fid': installationId}),
               )
               .timeout(const Duration(seconds: 10));
           debugPrint('FCM device unregister returned HTTP ${response.statusCode}');
@@ -162,7 +196,7 @@ class PushNotificationService {
     } catch (error) {
       debugPrint('Push device unregister failed: $error');
     } finally {
-      _fcmToken = null;
+      _installationId = null;
       // Always stop FCM auto-registration on logout, even if the backend is
       // unreachable. The DELETE above is attempted before removing this token.
       try {
@@ -182,14 +216,14 @@ class PushNotificationService {
   static bool _isCurrentRegistration(int generation, String accessToken) =>
       generation == _registrationGeneration && _accessToken == accessToken;
 
-  static Future<void> _registerFcmToken(
+  static Future<void> _registerInstallationId(
     String accessToken,
-    String token,
+    String installationId,
     int generation,
   ) async {
     await _serializeDeviceApi(() async {
       if (!_isCurrentRegistration(generation, accessToken)) return;
-      debugPrint('Registering FCM device token (value omitted)');
+      debugPrint('Registering FCM installation ID (value omitted)');
       final platform = defaultTargetPlatform == TargetPlatform.iOS
           ? 'ios'
           : 'android';
@@ -201,19 +235,43 @@ class PushNotificationService {
               'Content-Type': 'application/json',
             },
             body: jsonEncode({
-              'token': token,
-              'identifierType': 'TOKEN',
+              'fid': installationId,
+              'identifierType': 'FID',
               'platform': platform,
             }),
           )
           .timeout(const Duration(seconds: 10));
-      debugPrint('FCM device registration returned HTTP ${response.statusCode}');
+      debugPrint('FCM installation registration returned HTTP ${response.statusCode}');
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception(
           'Push device registration returned ${response.statusCode}',
         );
       }
     });
+  }
+
+  static Future<void> _handleRegisteredInstallationId(
+    String accessToken,
+    String installationId,
+    int generation,
+  ) async {
+    try {
+      await _registerInstallationId(accessToken, installationId, generation);
+      final completer = _registrationCompleter;
+      if (_registrationCompleterGeneration == generation &&
+          completer != null &&
+          !completer.isCompleted) {
+        completer.complete();
+      }
+    } catch (error, stackTrace) {
+      final completer = _registrationCompleter;
+      if (_registrationCompleterGeneration == generation &&
+          completer != null &&
+          !completer.isCompleted) {
+        completer.completeError(error, stackTrace);
+      }
+      debugPrint('Push device registration failed: $error');
+    }
   }
 
   static Future<void> _serializeDeviceApi(Future<void> Function() operation) {
