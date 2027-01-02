@@ -97,6 +97,7 @@ export default function UserFormPage() {
         mode={isEdit ? 'edit' : 'create'}
         initialValues={initialValues}
         societyId={societyId}
+        allowUnassignedSociety={user?.roles?.includes('SUPER_ADMIN')}
         onSubmit={handleSubmit}
         submitting={submitting}
         submitError={submitError}

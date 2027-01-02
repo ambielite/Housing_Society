@@ -30,6 +30,7 @@ const startCommunityVotingJob = require("./jobs/communityVoting.job").startCommu
 const startNoticesJob = require("./jobs/notices.job").startNoticesJob;
 const startKidsActivityRegistrationDeadlineJob = require("./jobs/kidsActivityRegistrationDeadline.job").startKidsActivityRegistrationDeadlineJob;
 const startStaffRosterCompletionJob = require("./jobs/staffRosterCompletion.job").startStaffRosterCompletionJob;
+const startDeliveryOverstayJob = require("./jobs/deliveryOverstay.job").startDeliveryOverstayJob;
 
 const PORT =
     process.env.PORT || 5000;
@@ -88,6 +89,7 @@ const startServer = async () => {
                 startNoticesJob();
                 startKidsActivityRegistrationDeadlineJob();
                 startStaffRosterCompletionJob();
+                startDeliveryOverstayJob();
 
             }
         );

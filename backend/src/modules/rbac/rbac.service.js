@@ -1,5 +1,6 @@
 const ApiError = require('../../common/ApiError');
 const repository = require('./rbac.repository');
+const usersRepository = require('../users/users.repository');
 
 const listPermissions = () => repository.listPermissions();
 
@@ -80,6 +81,9 @@ const assignRoleToUser = async ({ userId, roleCode, societyId, assignedBy }) => 
     throw new ApiError(404, 'Role not found in this society scope');
   }
   await repository.assignRoleToUser({ userId, roleId: role.id, societyId, assignedBy });
+  if (role.code === 'SOCIETY_ADMIN' && !societyId) {
+    await usersRepository.clearSocietyAssignments(userId);
+  }
   return repository.getUserRoles(userId, societyId);
 };
 

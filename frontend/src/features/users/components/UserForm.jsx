@@ -18,7 +18,7 @@ const imageUrl = (value) => {
  * mode="create": all fields, sends the full payload.
  * mode="edit":   account contact details; sends only fields that changed.
  */
-export default function UserForm({ mode, initialValues, societyId, onSubmit, submitting, submitError, cancelTo, onCancel, readOnlyEmail = false }) {
+export default function UserForm({ mode, initialValues, societyId, allowUnassignedSociety = false, onSubmit, submitting, submitError, cancelTo, onCancel, readOnlyEmail = false }) {
   const isEdit = mode === 'edit';
   const [values, setValues] = useState({ ...EMPTY, ...initialValues });
   const [profilePicture, setProfilePicture] = useState(null);
@@ -26,6 +26,7 @@ export default function UserForm({ mode, initialValues, societyId, onSubmit, sub
   const [errors, setErrors] = useDashboardFeedback({}, 'error');
   const [phoneTouched, setPhoneTouched] = useState(false);
   const [note, setNote] = useState('');
+  const [leaveSocietyUnassigned, setLeaveSocietyUnassigned] = useState(false);
 
   useEffect(() => {
     if (!profilePicture) {
@@ -97,7 +98,8 @@ export default function UserForm({ mode, initialValues, societyId, onSubmit, sub
     if (profilePicture) payload.profilePicture = profilePicture;
     if (trimmed.lastName) payload.lastName = trimmed.lastName;
     if (trimmed.phone) payload.phone = trimmed.phone;
-    if (societyId) payload.societyId = societyId;
+    if (leaveSocietyUnassigned) payload.societyId = null;
+    else if (societyId) payload.societyId = societyId;
     onSubmit(payload);
   };
 
@@ -172,7 +174,16 @@ export default function UserForm({ mode, initialValues, societyId, onSubmit, sub
         )}
       </div>
 
-      {!isEdit && societyId && <p className="field-hint">This user will be added to your society.</p>}
+      {!isEdit && allowUnassignedSociety && <label className="field-hint user-unassigned-society-option">
+        <input
+          type="checkbox"
+          checked={leaveSocietyUnassigned}
+          onChange={(event) => setLeaveSocietyUnassigned(event.target.checked)}
+        />
+        Leave society unassigned for now (for a new Society Admin)
+      </label>}
+      {!isEdit && societyId && !leaveSocietyUnassigned && <p className="field-hint">This user will be added to your society.</p>}
+      {!isEdit && leaveSocietyUnassigned && <p className="field-hint">This account will have no society access until its Society Admin creates one.</p>}
 
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" disabled={submitting}>

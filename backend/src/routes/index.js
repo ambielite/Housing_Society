@@ -40,6 +40,7 @@ const advertisementsRoutes = require('../modules/advertisements/advertisements.r
 const insuranceRoutes = require('../modules/insurance/insurance.routes');
 const propertyClassifiedRoutes = require('../modules/community/classified/property.routes');
 const homeCareRoutes = require('../modules/home-care/homeCare.routes');
+const websiteContentRoutes = require('../modules/website-content/website-content.routes');
 
 const router = express.Router();
 
@@ -84,5 +85,6 @@ router.use('/advertisements', advertisementsRoutes);
 router.use('/insurance', insuranceRoutes);
 router.use('/community/classifieds', propertyClassifiedRoutes);
 router.use('/home-care', homeCareRoutes);
+router.use('/website-content', websiteContentRoutes);
 
 module.exports = router;

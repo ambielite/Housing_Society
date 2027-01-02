@@ -1,8 +1,8 @@
-import { useDashboardFeedback } from '../../../lib/useDashboardFeedback.js';
 import { useEffect, useState } from 'react';
 import TextField from '../../../components/ui/TextField';
 import SelectField from '../../../components/ui/SelectField';
 import Alert from '../../../components/ui/Alert';
+import { useDashboardFeedback } from '../../../lib/useDashboardFeedback.js';
 import { SLOT_STATUSES } from './amenityOptions';
 import { todayISO } from '../../../utils/format';
 
@@ -34,7 +34,8 @@ export default function SlotForm({ slot, amenityOptions, defaultAmenityId = '', 
     price: slot?.price ?? '',
     status: slot?.status || 'AVAILABLE',
   });
-  const [errors, setErrors] = useDashboardFeedback({}, 'error');
+  const [errors, setErrors] = useState({});
+  const [, setFormError] = useDashboardFeedback('', 'error');
 
   useEffect(() => {
     setValues({
@@ -50,7 +51,10 @@ export default function SlotForm({ slot, amenityOptions, defaultAmenityId = '', 
     setErrors({});
   }, [slot, defaultAmenityId]);
 
-  const change = (event) => setValues((current) => ({ ...current, [event.target.name]: event.target.value }));
+  const change = (event) => {
+    setValues((current) => ({ ...current, [event.target.name]: event.target.value }));
+    setFormError('');
+  };
 
   const submit = (event) => {
     event.preventDefault();
@@ -67,7 +71,16 @@ export default function SlotForm({ slot, amenityOptions, defaultAmenityId = '', 
     if (!values.capacity || !Number.isInteger(Number(values.capacity)) || Number(values.capacity) <= 0) next.capacity = 'Capacity must be a positive whole number.';
     if (values.price === '' || Number.isNaN(Number(values.price)) || Number(values.price) < 0) next.price = 'Enter a price of 0 or more.';
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length) {
+      const fieldLabels = {
+        amenityId: 'Amenity', dateFrom: 'Active from', dateTill: 'Active through',
+        startTime: 'Start time', endTime: 'End time', capacity: 'Capacity', price: 'Default price (INR)',
+      };
+      const fieldsToFix = Object.keys(next).map((field) => fieldLabels[field]).filter(Boolean);
+      setFormError(`Please fill in or correct these fields: ${fieldsToFix.join(', ')}.`);
+      return;
+    }
+    setFormError('');
 
     if (isEdit) {
       const payload = {};

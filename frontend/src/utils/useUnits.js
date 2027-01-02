@@ -64,9 +64,12 @@ const loadUnits = (societyId) => {
 /** Returns { units, byId, loading, error, reload }. `error` is set when the units list can't be reached. */
 export default function useUnits() {
   const { societyId } = useSociety();
-  const { data, loading, error, reload } = useFetch(() => loadUnits(societyId), [societyId]);
+  const { data, loading, error, reload } = useFetch(
+    () => societyId ? loadUnits(societyId) : Promise.resolve([]),
+    [societyId]
+  );
 
-  const units = data || [];
+  const units = societyId ? data || [] : [];
   const byId = new Map(units.map((unit) => [unit.id, unit]));
   return { units, byId, loading, error, reload };
 }

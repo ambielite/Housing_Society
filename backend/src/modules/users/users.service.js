@@ -20,6 +20,7 @@ const listUsers = async (query) => {
     societyId: query.societyId,
     status: query.status,
     search: query.search,
+    globalAdminDirectory: query.globalAdminDirectory,
     limit,
     offset,
   });
@@ -42,7 +43,7 @@ const getUserById = async (id) => {
   return { ...sanitize(user), roles: roles.map((r) => r.code) };
 };
 
-const createUser = async ({ email, password, firstName, lastName, phone, societyId, status, profilePicture }) => {
+const createUser = async ({ email, password, firstName, lastName, phone, societyId, status, profilePicture, assignSocietyAdminRole = false, assignedBy = null }) => {
   const existing = await repository.findByEmail(email.toLowerCase());
   if (existing) {
     throw new ApiError(409, 'A user with this email already exists');
@@ -64,6 +65,18 @@ const createUser = async ({ email, password, firstName, lastName, phone, society
   } catch (error) {
     removeProfilePicture(profilePictureUrl);
     throw error;
+  }
+  if (assignSocietyAdminRole) {
+    const societyAdminRole = await rbacRepository.findRoleByCode('SOCIETY_ADMIN', null);
+    if (!societyAdminRole) {
+      throw new ApiError(500, 'The Society Admin role is not configured');
+    }
+    await rbacRepository.assignRoleToUser({
+      userId: user.id,
+      roleId: societyAdminRole.id,
+      societyId: null,
+      assignedBy,
+    });
   }
   return sanitize(user);
 };

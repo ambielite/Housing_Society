@@ -45,6 +45,7 @@ export const roleLabel = (code) =>
 
 export default function Topbar() {
   const { user, roles, logout, logoutAll, hasPermission } = useAuth();
+  const isSuperAdmin = roles.includes('SUPER_ADMIN');
   const { theme, toggleTheme } = useTheme();
   const { toggleSidebar } = useUi();
   const { societyId, setSocietyId } = useSociety();
@@ -73,7 +74,9 @@ export default function Topbar() {
       const available = Array.isArray(data?.data) ? data.data : [];
       setSocieties(available);
       if (available.length && !available.some((society) => String(society.id) === String(societyId))) {
-        setSocietyId(available[0].id);
+        setSocietyId(isSuperAdmin ? null : available[0].id);
+      } else if (!available.length && societyId) {
+        setSocietyId(null);
       } else if (societyId && String(societyStorage.get()) !== String(societyId)) {
         // Legacy Nikhil APIs still read the shared active-society storage key.
         setSocietyId(societyId);
@@ -81,7 +84,7 @@ export default function Topbar() {
     } catch {
       if (requestId === societyRequest.current) setSocieties([]);
     }
-  }, [userId, societyId, setSocietyId]);
+  }, [userId, societyId, setSocietyId, isSuperAdmin]);
 
   useEffect(() => {
     const onClick = (event) => {
@@ -204,7 +207,22 @@ export default function Topbar() {
         <button type="button" className="mobile-menu-button" onClick={toggleSidebar} aria-label="Open menu">
           <Menu size={20} />
         </button>
-        {user && societies.length > 0 && (
+        {user && isSuperAdmin && (
+          <label className="current-society society-switcher-wrap">
+            <select
+              className="society-switcher"
+              aria-label="Choose Society"
+              value={societies.some((society) => String(society.id) === String(societyId)) ? societyId : ''}
+              onChange={(event) => setSocietyId(event.target.value || null)}
+            >
+              <option value="">Choose Society</option>
+              {societies.map((society) => (
+                <option key={society.id} value={society.id}>{society.name || society.society_name || 'Society'}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {user && !isSuperAdmin && societies.length > 0 && (
           <div className="current-society" aria-label="Current society">
             <strong>{societies.find((society) => String(society.id) === String(societyId))?.name || activeSociety?.name || 'Society'}</strong>
           </div>

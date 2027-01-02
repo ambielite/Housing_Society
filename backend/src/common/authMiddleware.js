@@ -60,11 +60,17 @@ const authenticate = asyncHandler(async (req, res, next) => {
 
   const headerSocietyId = req.headers['x-society-id'] || null;
   const explicitSocietyIds = [req.params?.societyId, req.query?.societyId, req.body?.societyId].filter(Boolean);
-  let societyId = headerSocietyId || explicitSocietyIds[0] || user.society_id || null;
+  const isSuperAdminAccount = (await rbacRepository.getUserRoles(user.id, null))
+    .some((role) => role.code === 'SUPER_ADMIN');
+  let societyId = headerSocietyId || explicitSocietyIds[0] || (isSuperAdminAccount ? null : user.society_id) || null;
   if (!societyId) {
-    const isSuperAdmin = (await rbacRepository.getUserRoles(user.id, null)).some((role) => role.code === 'SUPER_ADMIN');
-    const accessible = await usersRepository.listAccessibleSocieties(user.id, isSuperAdmin);
-    societyId = accessible[0]?.id || null;
+    // Super Admins with no active selection stay in global context. Picking
+    // the first society here silently hid unassigned accounts (such as newly
+    // created Society Admins) from the global User Management directory.
+    if (!isSuperAdminAccount) {
+      const accessible = await usersRepository.listAccessibleSocieties(user.id, false);
+      societyId = accessible[0]?.id || null;
+    }
   }
   if (explicitSocietyIds.some((id) => id !== societyId)) {
     throw new ApiError(403, 'Request society must match the selected society');
@@ -85,7 +91,11 @@ const authenticate = asyncHandler(async (req, res, next) => {
       value: { ...req.query, societyId: req.query?.societyId || societyId },
     });
     const isCreatingSociety = req.method === 'POST' && req.originalUrl?.split('?')[0].replace(/\/$/, '') === '/api/societies';
-    if (!isCreatingSociety && req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+    const isCreatingUser = req.method === 'POST' && req.originalUrl?.split('?')[0].replace(/\/$/, '') === '/api/users';
+    // A Super Admin can create accounts that must remain unassigned until
+    // their own society is created. Do not silently copy the currently
+    // selected society into a new user's request body.
+    if (!isCreatingSociety && !isCreatingUser && req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
       req.body.societyId ||= societyId;
     }
   }
@@ -96,6 +106,21 @@ const authenticate = asyncHandler(async (req, res, next) => {
   ]);
 
   const roleCodes = roles.map((r) => r.code);
+
+  const requestPath = req.originalUrl?.split('?')[0].replace(/\/$/, '');
+  const isSuperAdmin = roleCodes.includes('SUPER_ADMIN');
+  const isLoadingSocietyChoices = req.method === 'GET' && /(?:^|\/)users\/me\/societies$|(?:^|\/)societies$/.test(requestPath || '');
+  const isCreatingSocietyWithoutSelection = req.method === 'POST' && /(?:^|\/)societies$/.test(requestPath || '');
+  const isGlobalSocietyAdminDirectoryRequest =
+    (req.method === 'GET' || req.method === 'POST') && /(?:^|\/)users$/.test(requestPath || '');
+  const isWebsiteAdminRequest = /(?:^|\/)website-content\/admin(?:\/|$)/.test(requestPath || '');
+  // Organization and cluster endpoints are mounted separately from
+  // /multi-society, but they are global hierarchy records. Super Admins can
+  // list and manage them without choosing a society first.
+  const isMultiSocietyModuleRequest = /(?:^|\/)(?:multi-society|organizations|clusters)(?:\/|$)/.test(requestPath || '');
+  if (isSuperAdmin && !societyId && !isLoadingSocietyChoices && !isCreatingSocietyWithoutSelection && !isGlobalSocietyAdminDirectoryRequest && !isWebsiteAdminRequest && !isMultiSocietyModuleRequest) {
+    throw new ApiError(403, 'Choose a society before accessing its information.');
+  }
 
   // If this user is (or includes) the VENDOR role, resolve which vendor
   // record they own so service-layer code can scope queries to
@@ -128,6 +153,11 @@ const authenticate = asyncHandler(async (req, res, next) => {
     roles: roleCodes,
     permissions: permissions.map((p) => p.code),
   };
+
+  const isCreatingFirstSociety = req.method === 'POST' && /\/societies$/.test(requestPath || '');
+  if (!societyId && !roleCodes.includes('SUPER_ADMIN') && !isCreatingFirstSociety) {
+    throw new ApiError(403, 'Create your society first. No society data is available to this account yet.');
+  }
 
   next();
 });

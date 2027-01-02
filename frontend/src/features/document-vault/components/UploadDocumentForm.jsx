@@ -3,7 +3,7 @@ import Alert from '../../../components/ui/Alert';
 import { DOCUMENT_TYPES, SENSITIVITIES, VISIBILITIES, visibilityHelp } from './documentVaultOptions';
 
 export default function UploadDocumentForm({ folders, societyId, onSubmit, onCancel, saving, error }) {
-  const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
   const [folderId, setFolderId] = useState('');
   const [documentType, setDocumentType] = useState('OTHER');
   const [title, setTitle] = useState('');
@@ -16,11 +16,11 @@ export default function UploadDocumentForm({ folders, societyId, onSubmit, onCan
   return (
     <form className="stack-form document-vault-form document-upload-form" onSubmit={(event) => {
       event.preventDefault();
-      if (!file || !folderId) return;
-      onSubmit({ file, societyId, folderId, documentType, title: title.trim(), sensitivity, visibility, effectiveDate, expiryDate });
+      if (!files.length || !folderId) return;
+      onSubmit({ files, onFileUploaded: (uploadedFile) => setFiles((current) => current.filter((file) => file !== uploadedFile)), societyId, folderId, documentType, title: title.trim(), sensitivity, visibility, effectiveDate, expiryDate });
     }}>
       {error && <Alert variant="error">{error}</Alert>}
-      <p className="document-upload-intro">Add a file to the society vault and set who can access it.</p>
+      <p className="document-upload-intro">Add one or more files to the society vault and set who can access them.</p>
 
       <section className="document-upload-section">
         <header className="document-upload-section-title"><h3>Document information</h3></header>
@@ -32,9 +32,21 @@ export default function UploadDocumentForm({ folders, societyId, onSubmit, onCan
       </section>
 
       <section className="document-upload-section">
-        <header className="document-upload-section-title"><h3>Upload file</h3><span>PDF, PNG, JPEG, Word or Excel; maximum 20 MB</span></header>
-        <label className="field document-upload-file">Choose a file<input className="input" type="file" required accept={allowed} onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
-        {file && <p className="document-upload-selected">Selected: {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)</p>}
+        <header className="document-upload-section-title"><h3>Upload files</h3><span>PDF, PNG, JPEG, Word or Excel; maximum 20 MB per file</span></header>
+        <label className="field document-upload-file">Choose files<input className="input" type="file" multiple accept={allowed} onChange={(event) => {
+          const selected = Array.from(event.target.files || []);
+          setFiles((current) => {
+            const existing = new Set(current.map((file) => `${file.name}:${file.size}:${file.lastModified}`));
+            return [...current, ...selected.filter((file) => !existing.has(`${file.name}:${file.size}:${file.lastModified}`))];
+          });
+          event.target.value = '';
+        }} /></label>
+        {files.length > 0 && <ul className="document-upload-file-list" aria-label="Selected files">
+          {files.map((file) => <li key={`${file.name}:${file.size}:${file.lastModified}`}>
+            <span>{file.name} <small>({(file.size / 1024 / 1024).toFixed(2)} MB)</small></span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFiles((current) => current.filter((item) => item !== file))} disabled={saving} aria-label={`Remove ${file.name}`}>Remove</button>
+          </li>)}
+        </ul>}
       </section>
 
       <section className="document-upload-section">
@@ -47,7 +59,7 @@ export default function UploadDocumentForm({ folders, societyId, onSubmit, onCan
         </div>
       </section>
 
-      <div className="form-actions document-upload-actions"><button className="btn btn-primary" disabled={saving || !file || !folderId || !title.trim()}>{saving ? 'Uploading…' : 'Upload document'}</button><button type="button" className="btn btn-secondary" onClick={onCancel} disabled={saving}>Cancel</button></div>
+      <div className="form-actions document-upload-actions"><button className="btn btn-primary" disabled={saving || !files.length || !folderId || !title.trim()}>{saving ? 'Uploading…' : files.length ? `Upload ${files.length} document${files.length === 1 ? '' : 's'}` : 'Select files'}</button><button type="button" className="btn btn-secondary" onClick={onCancel} disabled={saving}>Cancel</button></div>
     </form>
   );
 }

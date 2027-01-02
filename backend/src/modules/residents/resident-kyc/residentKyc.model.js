@@ -69,6 +69,12 @@ const ResidentKyc = sequelize.define(
             field: "storage_key"
         },
 
+        fileData: {
+            type: DataTypes.BLOB,
+            allowNull: true,
+            field: "file_data"
+        },
+
         mimeType: {
             type: DataTypes.STRING(100),
             allowNull: true,

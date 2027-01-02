@@ -6,8 +6,16 @@ const AUTO_DISMISS_MS = 4200;
 
 export default function ActionToast() {
   const [toasts, setToasts] = useState([]);
+  const stack = useRef(null);
   const timers = useRef(new Map());
   const recentToasts = useRef(new Map());
+
+  useEffect(() => {
+    const element = stack.current;
+    if (!element) return;
+    if (toasts.length && !element.matches(':popover-open')) element.showPopover();
+    if (!toasts.length && element.matches(':popover-open')) element.hidePopover();
+  }, [toasts]);
 
   useEffect(() => {
     const dismiss = (id) => {
@@ -56,7 +64,7 @@ export default function ActionToast() {
   }, []);
 
   return (
-    <div className="action-toast-stack" aria-label="Action messages">
+    <div ref={stack} popover="manual" className="action-toast-stack" aria-label="Action messages">
       {toasts.map((toast) => {
         const isError = toast.type === 'error';
         const Icon = isError ? CircleAlert : Check;

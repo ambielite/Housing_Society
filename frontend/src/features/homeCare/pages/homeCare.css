@@ -12,3 +12,6 @@
 .hc-request-status-form input[type="datetime-local"]{display:block;width:100%;min-width:0;min-height:46px;box-sizing:border-box;padding:10px 12px;border:1px solid #d6deeb;border-radius:10px;background:#fff;color:#26364d;color-scheme:light;font:inherit;font-size:14px;font-weight:500;line-height:1.4;cursor:pointer;transition:border-color .16s ease,box-shadow .16s ease}.hc-request-status-form input[type="datetime-local"]:hover{border-color:#aebbd0}.hc-request-status-form input[type="datetime-local"]:focus-visible{outline:0;border-color:#6258ee;box-shadow:0 0 0 3px #5145cd20}.hc-request-status-form input[type="datetime-local"]::-webkit-calendar-picker-indicator{width:18px;height:18px;margin-left:8px;opacity:.72;cursor:pointer}.hc-request-status-form label:has(input[type="datetime-local"]){gap:8px}
 
 .hc-review-feedback{margin:14px 0;padding:14px 16px;border:1px solid #f4d28c;border-radius:12px;background:#fff7e6;color:#28364d}.hc-review-feedback strong{display:block;margin-bottom:5px;color:#805300;font-size:13px}.hc-review-feedback p{margin:0;line-height:1.5;color:#28364d}
+.home-care-page .hc-package-table{width:100%;min-width:1060px;table-layout:fixed}
+.home-care-page .hc-package-table td:first-child{white-space:normal;overflow-wrap:anywhere}
+.home-care-page .hc-package-table td:first-child strong{display:block;overflow-wrap:anywhere}

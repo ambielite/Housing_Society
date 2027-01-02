@@ -135,6 +135,22 @@ const createUser = async ({ societyId, email, phone, passwordHash, firstName, la
   return result.rows[0];
 };
 
+const clearSocietyAssignments = async (userId) => {
+  const client = await db.getClient();
+  try {
+    await client.query('BEGIN');
+    await client.query('UPDATE users SET society_id = NULL, updated_at = now() WHERE id = $1', [userId]);
+    await client.query('DELETE FROM user_society_access WHERE user_id = $1', [userId]);
+    await client.query('DELETE FROM multi_society_access WHERE user_id = $1', [userId]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
 const updateProfile = async (id, { email, firstName, lastName, phone, societyId, profilePictureUrl, previousEmail, actorLabel, changedFields = [] }) => {
   const client = await db.getClient();
   try {
@@ -454,10 +470,20 @@ const updateLastLogin = async (id) => {
   await db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [id]);
 };
 
-const listUsers = async ({ societyId, status, search, limit, offset }) => {
+const listUsers = async ({ societyId, status, search, globalAdminDirectory, limit, offset }) => {
   const conditions = [];
   const params = [];
   let idx = 1;
+
+  if (globalAdminDirectory) {
+    conditions.push(`directory_rows.record_type = 'USER' AND EXISTS (
+      SELECT 1
+        FROM user_roles directory_roles
+        JOIN roles directory_role ON directory_role.id = directory_roles.role_id
+       WHERE directory_roles.user_id = directory_rows.login_user_id
+       AND directory_role.code = 'SOCIETY_ADMIN'
+    )`);
+  }
 
   if (societyId) {
     conditions.push(`directory_rows.society_id = $${idx}`);
@@ -558,6 +584,7 @@ module.exports = {
   listAccessibleSocieties,
   hasSocietyAccess,
   createUser,
+  clearSocietyAssignments,
   updateProfile,
   isSecurityGuardUser,
   isResidentUser,

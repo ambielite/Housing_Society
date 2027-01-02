@@ -1,4 +1,5 @@
 const towerRepository = require("./tower.repository");
+const floorRepository = require("../floor/floor.repository");
 
 
 // Create Tower
@@ -140,6 +141,15 @@ const updateTower = async (
         error.statusCode = 400;
 
         throw error;
+    }
+
+    if (towerData.floorCount !== undefined) {
+        const existingFloorCount = await floorRepository.countByTowerId(id);
+        if (towerData.floorCount < existingFloorCount) {
+            const error = new Error(`Floor count cannot be lower than the ${existingFloorCount} floors already created in this tower.`);
+            error.statusCode = 409;
+            throw error;
+        }
     }
 
 

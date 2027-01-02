@@ -6,14 +6,17 @@ const create = async (data) => {
 };
 
 
-const findById = async (id) => {
-    return await ResidentKyc.findByPk(id);
+const findById = async (id, includeFile = false) => {
+    return await ResidentKyc.findByPk(id, {
+        attributes: includeFile ? undefined : { exclude: ["fileData"] }
+    });
 };
 
 
 const findAll = async (where = {}) => {
     return await ResidentKyc.findAll({
         where,
+        attributes: { exclude: ["fileData"] },
         order: [["created_at", "DESC"]]
     });
 };
@@ -26,6 +29,7 @@ const findByStakeholder = async (stakeholderId, societyId) => {
             ...(societyId ? { societyId } : {}),
             isActive: true
         },
+        attributes: { exclude: ["fileData"] },
         order: [["created_at", "DESC"]]
     });
 };
@@ -37,6 +41,7 @@ const findBySociety = async (societyId) => {
             societyId,
             isActive: true
         },
+        attributes: { exclude: ["fileData"] },
         order: [["created_at", "DESC"]]
     });
 };
@@ -49,6 +54,7 @@ const findPending = async (societyId) => {
             verificationStatus: "PENDING",
             isActive: true
         },
+        attributes: { exclude: ["fileData"] },
         order: [["created_at", "ASC"]]
     });
 };
@@ -63,6 +69,7 @@ const findExpiring = async (societyId, startDate, endDate) => {
                 [Op.between]: [startDate, endDate]
             }
         },
+        attributes: { exclude: ["fileData"] },
         order: [["expiryDate", "ASC"]]
     });
 };

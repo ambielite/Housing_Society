@@ -10,6 +10,22 @@
   pointer-events: none;
 }
 
+.action-toast-stack:not(:popover-open) { display: none; }
+.action-toast-stack:popover-open {
+  position: fixed;
+  inset: 20px auto auto 50%;
+  z-index: 2147483000;
+  display: grid;
+  width: min(390px, calc(100vw - 32px));
+  margin: 0;
+  padding: 0;
+  transform: translateX(-50%);
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
 /* Mutation results now use the global popup instead of legacy page banners. */
 .alert-success,
 .society-success,

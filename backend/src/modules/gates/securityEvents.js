@@ -45,4 +45,20 @@ const publishTicketAssigned = (userId) => {
   }
 };
 
-module.exports = { subscribe, publishRosterUpdated, publishProfileUpdated, publishTicketAssigned };
+const publishNotificationsUpdated = (userId) => {
+  if (!userId) return;
+  const listeners = listenersByUser.get(String(userId));
+  if (!listeners) return;
+  const event = `event: notifications-updated\ndata: ${JSON.stringify({ type: 'notifications-updated' })}\n\n`;
+  for (const response of listeners) {
+    if (!response.destroyed && !response.writableEnded) response.write(event);
+  }
+};
+
+module.exports = {
+  subscribe,
+  publishRosterUpdated,
+  publishProfileUpdated,
+  publishTicketAssigned,
+  publishNotificationsUpdated,
+};

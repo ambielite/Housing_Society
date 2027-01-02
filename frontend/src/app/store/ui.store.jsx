@@ -30,7 +30,7 @@ export function useUi() {
 // Defaults to the logged-in user's own society. setSocietyId() is for the
 // future multi-society switcher; it is sent to the API as x-society-id.
 export function SocietyProvider({ children }) {
-  const { user, isLoading } = useAuth();
+  const { user, roles, isLoading } = useAuth();
   const [override, setOverride] = useState(() => societyStorage.get());
 
   useEffect(() => {
@@ -47,8 +47,8 @@ export function SocietyProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ societyId: override || user?.society_id || null, setSocietyId, selectSociety: (society) => setSocietyId(society?.id || society?.societyId || society || null) }),
-    [override, user, setSocietyId]
+    () => ({ societyId: override || (roles.includes('SUPER_ADMIN') ? null : user?.society_id) || null, setSocietyId, selectSociety: (society) => setSocietyId(society?.id || society?.societyId || society || null) }),
+    [override, user, roles, setSocietyId]
   );
 
   return <SocietyContext.Provider value={value}>{children}</SocietyContext.Provider>;

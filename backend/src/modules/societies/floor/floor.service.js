@@ -36,12 +36,12 @@ const createFloor = async (floorData, societyId) => {
     }
 
 
-    return await floorRepository.create({
+    return await floorRepository.createWithinTowerLimit({
         ...floorData,
         name: floorData.name
             ? floorData.name.trim()
             : null
-    });
+    }, societyId);
 };
 
 

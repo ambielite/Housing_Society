@@ -51,7 +51,7 @@ const FloorForm = ({ floor, towers, activeTowers = towers.filter((tower) => towe
                                 {floor ? <input id="floor-tower" value={towers.find((item) => item.id === floor.towerId)?.name || "Selected tower"} disabled /> : (
                                     <select id="floor-tower" name="towerId" value={values.towerId} onChange={update} required>
                                         <option value="">Select a tower</option>
-                                        {activeTowers.map((tower) => <option key={tower.id} value={tower.id}>{tower.name}</option>)}
+                                        {activeTowers.map((tower) => <option key={tower.id} value={tower.id}>{tower.name} ({tower.floorCount} floor limit)</option>)}
                                     </select>
                                 )}
                             </div>

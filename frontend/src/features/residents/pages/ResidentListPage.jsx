@@ -8,6 +8,8 @@ import {
     useState
 } from "react";
 import { useSearchParams } from "react-router-dom";
+import useSociety from "../../../app/store/useSociety";
+import SocietyIdPrompt from "../../../components/ui/SocietyIdPrompt";
 
 import {
     SquarePen,
@@ -17,10 +19,15 @@ import {
     Trash2,
     UserCheck,
     Users,
-    UserRound
+    UserRound,
+    FileText,
+    Eye,
+    Download,
+    X
 } from "lucide-react";
 
 import residentApi from "../api/resident.api";
+import residentKycApi from "../api/residentKyc.api";
 import ownerUnitApi from "../api/ownerUnit.api";
 import occupancyApi from "../api/occupancy.api";
 import unitApi from "../../units/api/unit.api";
@@ -54,6 +61,7 @@ const profileImageUrl = (url) => {
 
 
 const ResidentListPage = () => {
+    const { societyId } = useSociety();
 
     const [searchParams, setSearchParams] = useSearchParams();
 
@@ -77,6 +85,68 @@ const ResidentListPage = () => {
     const [editingResident, setEditingResident] =
         useState(null);
     const [viewingResident, setViewingResident] = useState(null);
+    const [residentDocuments, setResidentDocuments] = useState([]);
+    const [residentDocumentsLoading, setResidentDocumentsLoading] = useState(false);
+    const [residentDocumentsError, setResidentDocumentsError] = useState("");
+    const [documentPreview, setDocumentPreview] = useState(null);
+    const [documentPreviewUrl, setDocumentPreviewUrl] = useState("");
+    const [documentBusyId, setDocumentBusyId] = useState("");
+
+    useEffect(() => {
+        if (!viewingResident?.id) {
+            setResidentDocuments([]);
+            setResidentDocumentsError("");
+            setDocumentPreview(null);
+            setDocumentPreviewUrl("");
+            return undefined;
+        }
+
+        let active = true;
+        setResidentDocumentsLoading(true);
+        setResidentDocumentsError("");
+        setDocumentPreview(null);
+        setDocumentPreviewUrl("");
+        residentKycApi.getByResident(viewingResident.id)
+            .then((response) => {
+                if (!active) return;
+                const documents = Array.isArray(response?.data)
+                    ? response.data
+                    : Array.isArray(response)
+                        ? response
+                        : [];
+                setResidentDocuments(documents);
+            })
+            .catch((requestError) => {
+                if (!active) return;
+                setResidentDocumentsError(requestError.response?.data?.message || "Could not load this resident's documents.");
+            })
+            .finally(() => {
+                if (active) setResidentDocumentsLoading(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [viewingResident?.id]);
+
+    useEffect(() => () => {
+        if (documentPreviewUrl) URL.revokeObjectURL(documentPreviewUrl);
+    }, [documentPreviewUrl]);
+
+    const openResidentDocument = async (document) => {
+        setDocumentBusyId(document.id);
+        setResidentDocumentsError("");
+        try {
+            const file = await residentKycApi.getFile(document.id);
+            const url = URL.createObjectURL(file);
+            setDocumentPreview(document);
+            setDocumentPreviewUrl(url);
+        } catch (requestError) {
+            setResidentDocumentsError(requestError.response?.data?.message || "Could not open this document.");
+        } finally {
+            setDocumentBusyId("");
+        }
+    };
 
     useEffect(() => {
         if (searchParams.get("new") !== "1") return;
@@ -95,6 +165,14 @@ const ResidentListPage = () => {
 
 
     const loadResidents = useCallback(async () => {
+
+        if (!societyId) {
+            setResidents([]);
+            setResidentUnits({});
+            setLoading(false);
+            setError("");
+            return;
+        }
 
         try {
 
@@ -182,7 +260,7 @@ const ResidentListPage = () => {
 
         }
 
-    }, []);
+    }, [societyId, setError]);
 
 
     useEffect(() => {
@@ -355,6 +433,21 @@ const ResidentListPage = () => {
     const linkedFamilyOwner = viewingResident?.role === "FAMILY_MEMBER"
         ? residents.find((item) => String(item.id) === String(viewingResident.familyOwnerId))
         : null;
+
+    if (!societyId) {
+        return (
+            <section className="society-dashboard module-shell-page resident-module-page">
+                <header className="society-heading">
+                    <div>
+                        <div className="society-eyebrow"><span className="society-eyebrow-dot" /> RESIDENT MANAGEMENT</div>
+                        <h1>Residents</h1>
+                        <p>Manage resident profiles, roles, contact details, and stakeholder status.</p>
+                    </div>
+                </header>
+                <SocietyIdPrompt />
+            </section>
+        );
+    }
 
 
     return (
@@ -915,7 +1008,70 @@ const ResidentListPage = () => {
                 }) }] : []),
                 { title: "Contact", fields: [["Email", viewingResident.email], ["Mobile", viewingResident.mobile], ["Alternate mobile", viewingResident.alternateMobile], ["Address", viewingResident.address]] },
                 { title: "Home and emergency contact", fields: [["Units", (residentUnits[viewingResident.id] || []).map((assignment) => `${assignment.towerName ? `${assignment.towerName} · ` : ""}Unit ${assignment.unitNumber || "—"}`).join(", ") || null], ["Emergency contact", viewingResident.emergencyContactName], ["Emergency phone", viewingResident.emergencyContactMobile]] }
-            ]} />}
+            ]}>
+                <section className="record-details-section resident-kyc-details">
+                    <h3>Identity documents</h3>
+                    {residentDocumentsLoading ? (
+                        <p className="muted">Loading resident documents…</p>
+                    ) : residentDocumentsError ? (
+                        <p className="resident-kyc-error" role="alert">{residentDocumentsError}</p>
+                    ) : residentDocuments.length === 0 ? (
+                        <p className="muted">No identity documents have been uploaded for this resident.</p>
+                    ) : (
+                        <div className="resident-kyc-document-list">
+                            {residentDocuments.map((document) => (
+                                <article className="resident-kyc-document" key={document.id}>
+                                    <span className="resident-kyc-document-icon"><FileText size={18} /></span>
+                                    <div className="resident-kyc-document-info">
+                                        <strong>{document.documentName || document.documentType || "Resident document"}</strong>
+                                        <span>{document.fileName || "Uploaded file"} · {String(document.verificationStatus || "PENDING").replaceAll("_", " ")}</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary btn-sm resident-kyc-view-button"
+                                        onClick={() => openResidentDocument(document)}
+                                        disabled={documentBusyId === document.id}
+                                    >
+                                        <Eye size={15} />
+                                        {documentBusyId === document.id ? "Opening…" : "View"}
+                                    </button>
+                                </article>
+                            ))}
+                        </div>
+                    )}
+                    {documentPreview && documentPreviewUrl && (
+                        <div className="resident-kyc-preview-overlay" role="dialog" aria-modal="true" aria-label={documentPreview.documentName || "Identity document preview"}>
+                            <div className="resident-kyc-preview-panel">
+                                <header className="resident-kyc-preview-heading">
+                                    <div>
+                                        <span>IDENTITY DOCUMENT</span>
+                                        <strong>{documentPreview.documentName || documentPreview.fileName || "Document preview"}</strong>
+                                    </div>
+                                    <div className="resident-kyc-preview-actions">
+                                        <a
+                                            className="btn btn-secondary btn-sm"
+                                            href={documentPreviewUrl}
+                                            download={documentPreview.fileName || "resident-document"}
+                                        >
+                                            <Download size={15} /> Download
+                                        </a>
+                                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setDocumentPreview(null); setDocumentPreviewUrl(""); }} aria-label="Close document preview">
+                                            <X size={16} />
+                                        </button>
+                                    </div>
+                                </header>
+                                <div className="resident-kyc-preview-content">
+                                    {documentPreview.mimeType === "application/pdf" || /\.pdf$/i.test(documentPreview.fileName || "") ? (
+                                        <iframe title={documentPreview.documentName || "Resident document preview"} src={documentPreviewUrl} />
+                                    ) : (
+                                        <img src={documentPreviewUrl} alt={documentPreview.documentName || "Resident identity document"} />
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </section>
+            </RecordDetailsModal>}
 
         </section>
 

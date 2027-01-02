@@ -4,7 +4,10 @@ const asyncHandler = require('../../common/asyncHandler');
 const ApiError = require('../../common/ApiError');
 
 const listUsers = asyncHandler(async (req, res) => {
-  const result = await service.listUsers(req.query);
+  const result = await service.listUsers({
+    ...req.query,
+    globalAdminDirectory: req.user.roles.includes('SUPER_ADMIN') && !req.user.societyId,
+  });
   return ApiResponse.success(res, result, 'Users fetched successfully');
 });
 
@@ -14,12 +17,18 @@ const getUser = asyncHandler(async (req, res) => {
 });
 
 const createUser = asyncHandler(async (req, res) => {
-  // A user created from the admin panel belongs to the authenticated active
-  // society even if an older frontend omits societyId from its payload.
+  // Super Admin-created accounts remain unassigned unless a society was
+  // explicitly selected. Other admins inherit their active society.
   const user = await service.createUser({
     ...req.body,
     profilePicture: req.file || null,
-    societyId: req.body.societyId || req.user.societyId || null,
+    assignSocietyAdminRole: req.user.roles.includes('SUPER_ADMIN') && !req.user.societyId,
+    assignedBy: req.user.id,
+    societyId: Object.prototype.hasOwnProperty.call(req.body, 'societyId')
+      ? req.body.societyId
+      : req.user.roles.includes('SUPER_ADMIN')
+        ? null
+        : req.user.societyId || null,
   });
   return ApiResponse.success(res, user, 'User created successfully', 201);
 });

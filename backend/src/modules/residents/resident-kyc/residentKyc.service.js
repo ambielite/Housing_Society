@@ -39,9 +39,7 @@ const createDocument = async (data, file, uploadedBy) => {
         return notifyDocumentSubmitted(document);
     }
     const fileChecksum = storage.checksum(file.buffer);
-    const storageKey = storage.save(file);
-    try {
-        const document = await repository.create({
+    const document = await repository.create({
         societyId: data.societyId,
         stakeholderId: data.stakeholderId,
 
@@ -51,7 +49,8 @@ const createDocument = async (data, file, uploadedBy) => {
 
         fileName: file.originalname,
         fileUrl: null,
-        storageKey,
+        storageKey: null,
+        fileData: file.buffer,
 
         mimeType: file.mimetype,
         fileSize: file.size,
@@ -71,17 +70,16 @@ const createDocument = async (data, file, uploadedBy) => {
 
         remarks: data.remarks || null
         });
-        return await notifyDocumentSubmitted(document);
-    } catch (error) {
-        storage.remove(storageKey);
-        throw error;
-    }
+    return await notifyDocumentSubmitted(document);
 };
 
 const getDocumentFile = async (id, societyId) => {
-    const document = await repository.findById(id);
+    const document = await repository.findById(id, true);
     if (!document || !document.isActive) throw new Error("Resident document not found");
     if (societyId && document.societyId !== societyId) throw new Error("Resident document not found");
+    if (document.fileData) {
+        return { document, fileData: Buffer.from(document.fileData) };
+    }
     if (!document.storageKey) throw new Error("Resident document file is unavailable");
     const fullPath = storage.getPath(document.storageKey);
     if (!require("fs").existsSync(fullPath)) throw new Error("Resident document file is unavailable");

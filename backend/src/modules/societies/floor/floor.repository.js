@@ -1,6 +1,36 @@
 const Floor = require("./floor.model");
 const Tower = require("../tower/tower.model");
 
+const createWithinTowerLimit = async (floorData, societyId) => {
+    return Tower.sequelize.transaction(async (transaction) => {
+        const tower = await Tower.findOne({
+            where: { id: floorData.towerId, societyId },
+            transaction,
+            lock: transaction.LOCK.UPDATE
+        });
+
+        if (!tower) {
+            const error = new Error("Tower not found in the selected society");
+            error.statusCode = 404;
+            throw error;
+        }
+        if (tower.status === "INACTIVE") {
+            const error = new Error("This tower is inactive. Activate it before adding floors.");
+            error.statusCode = 409;
+            throw error;
+        }
+
+        const floorTotal = await Floor.count({ where: { towerId: tower.id }, transaction });
+        if (floorTotal >= tower.floorCount) {
+            const error = new Error(`This tower has reached its limit of ${tower.floorCount} floors.`);
+            error.statusCode = 409;
+            throw error;
+        }
+
+        return Floor.create(floorData, { transaction });
+    });
+};
+
 
 // Create Floor
 const create = async (floorData) => {
@@ -56,6 +86,8 @@ const findByTowerAndNumber = async (
     });
 };
 
+const countByTowerId = async (towerId) => Floor.count({ where: { towerId } });
+
 
 // Update Floor
 const update = async (
@@ -98,11 +130,13 @@ const deactivate = async (id, societyId) => {
 
 
 module.exports = {
+    createWithinTowerLimit,
     create,
     findAll,
     findById,
     findByTowerId,
     findByTowerAndNumber,
+    countByTowerId,
     update,
     deactivate
 };

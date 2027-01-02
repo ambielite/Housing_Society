@@ -6,10 +6,12 @@ const createDocument = async (req, res) => {
     try {
         const document = await service.createDocument(req.body, req.file, req.user?.id);
 
+        const responseDocument = document.get({ plain: true });
+        delete responseDocument.fileData;
         return res.status(201).json({
             success: true,
             message: "KYC document created successfully",
-            data: document
+            data: responseDocument
         });
 
     } catch (error) {
@@ -42,8 +44,13 @@ const getDocument = async (req, res) => {
 
 const downloadDocument = async (req, res) => {
     try {
-        const { document, fullPath } = await service.getDocumentFile(req.params.id, req.user?.societyId);
+        const { document, fileData, fullPath } = await service.getDocumentFile(req.params.id, req.user?.societyId);
         res.setHeader("X-Content-Type-Options", "nosniff");
+        if (fileData) {
+            res.setHeader("Content-Type", document.mimeType || "application/octet-stream");
+            res.setHeader("Content-Disposition", `inline; filename="${path.basename(document.fileName || "resident-document").replace(/[\r\n\"]/g, "_")}"`);
+            return res.send(fileData);
+        }
         return res.download(fullPath, path.basename(document.fileName || "resident-document"));
     } catch (error) {
         return res.status(404).json({ success: false, message: error.message });

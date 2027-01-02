@@ -56,10 +56,27 @@ export default function DocumentVaultPage() {
     catch (error) { setFormError(getErrorMessage(error)); }
     finally { setSaving(false); }
   };
-  const upload = async (payload) => {
+  const upload = async ({ files, onFileUploaded, ...metadata }) => {
     setSaving(true); setFormError('');
-    try { await vaultApi.uploadDocument(payload); setShowUpload(false); setPageNotice('Document uploaded successfully.'); docs.reload(); }
-    catch (error) { setFormError(getErrorMessage(error)); }
+    let uploadedCount = 0;
+    try {
+      for (const file of files) {
+        const fileTitle = files.length > 1
+          ? `${metadata.title} - ${file.name.replace(/\.[^.]+$/, '')}`.slice(0, 255)
+          : metadata.title;
+        await vaultApi.uploadDocument({ ...metadata, file, title: fileTitle });
+        uploadedCount += 1;
+        onFileUploaded?.(file);
+      }
+      setShowUpload(false);
+      setPageNotice(`${uploadedCount} document${uploadedCount === 1 ? '' : 's'} uploaded successfully.`);
+      docs.reload();
+    } catch (error) {
+      if (uploadedCount) docs.reload();
+      setFormError(uploadedCount
+        ? `${uploadedCount} file${uploadedCount === 1 ? '' : 's'} uploaded. The remaining selected files were not uploaded. ${getErrorMessage(error)}`
+        : getErrorMessage(error));
+    }
     finally { setSaving(false); }
   };
   const removeFolder = async () => {

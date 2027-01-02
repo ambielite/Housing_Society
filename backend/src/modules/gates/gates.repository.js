@@ -139,7 +139,7 @@ const findGuardByUserId = async (userId, societyId, employeeCode) => {
 const listMyNotifications = async (userId, societyId) => {
   const result = await db.query(
     `SELECT id, title, message, notification_type, priority,
-            reference_type, created_at
+            reference_type, reference_id, created_at
        FROM notifications
       WHERE user_id = $1 AND society_id = $2 AND channel = 'IN_APP'
         AND is_read = false AND status IN ('PENDING', 'SENT', 'DELIVERED')

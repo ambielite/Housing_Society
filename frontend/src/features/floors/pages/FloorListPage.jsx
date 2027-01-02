@@ -58,6 +58,9 @@ const FloorListPage = () => {
     }, [floors, search, towers]);
 
     const activeTowers = towers.filter((tower) => tower.status !== "INACTIVE");
+    const towersWithFloorCapacity = activeTowers.filter((tower) =>
+        floors.filter((floor) => String(floor.towerId) === String(tower.id)).length < Number(tower.floorCount || 0)
+    );
 
     const saveComplete = async () => { closeForm(); await reload(); };
     const deactivate = async (floor) => {
@@ -68,7 +71,7 @@ const FloorListPage = () => {
 
     return (
         <section className="society-dashboard">
-            <header className="society-heading"><div><div className="society-eyebrow"><span className="society-eyebrow-dot" /> PROPERTY MANAGEMENT</div><h1>Floors</h1><p>Organize floors within each tower.</p></div><button className="society-add-button" onClick={() => { if (!activeTowers.length) { dispatchActionToast("error", "No active towers found. Add a tower or activate a tower before adding a floor."); return; } setEditingFloor(null); setShowForm(true); }}><Plus size={18} /> Add floor</button></header>
+            <header className="society-heading"><div><div className="society-eyebrow"><span className="society-eyebrow-dot" /> PROPERTY MANAGEMENT</div><h1>Floors</h1><p>Organize floors within each tower.</p></div><button className="society-add-button" onClick={() => { if (!activeTowers.length) { dispatchActionToast("error", "No active towers found. Add a tower or activate a tower before adding a floor."); return; } if (!towersWithFloorCapacity.length) { dispatchActionToast("error", "All active towers have reached their configured floor count."); return; } setEditingFloor(null); setShowForm(true); }}><Plus size={18} /> Add floor</button></header>
             {error && <div className="society-error" role="alert">{error}<button onClick={reload}>Try again</button></div>}
             <div className="society-stats">
                 <article className="society-stat-card"><span className="society-stat-icon society-stat-icon-blue"><Layers3 size={19} /></span><div><span className="society-stat-label">Total floors</span><strong>{loading ? "—" : floors.length}</strong></div><span className="society-stat-note">Across all towers</span></article>
@@ -84,7 +87,7 @@ const FloorListPage = () => {
                     </tbody></table></div>
                 )}
             </section>
-            {showForm && <div className="society-modal-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) closeForm(); }}><FloorForm key={editingFloor?.id || "new-floor"} floor={editingFloor} towers={towers} activeTowers={activeTowers} onClose={closeForm} onSuccess={saveComplete} /></div>}
+            {showForm && <div className="society-modal-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) closeForm(); }}><FloorForm key={editingFloor?.id || "new-floor"} floor={editingFloor} towers={towers} activeTowers={editingFloor ? activeTowers : towersWithFloorCapacity} onClose={closeForm} onSuccess={saveComplete} /></div>}
             {viewingFloor && <RecordDetailsModal title={viewingFloor.name || `Floor ${viewingFloor.floorNumber}`} subtitle="Floor profile and tower assignment" icon={Layers3} onClose={() => setViewingFloor(null)} sections={[
                 { title: "Floor information", fields: [["Floor name", viewingFloor.name], ["Floor number", viewingFloor.floorNumber], ["Status", viewingFloor.status || "ACTIVE"]] },
                 { title: "Tower", fields: [["Tower name", towers.find((tower) => tower.id === viewingFloor.towerId)?.name]] }

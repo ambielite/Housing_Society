@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:camera/camera.dart' as camera_plugin;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -296,6 +297,9 @@ class _SecurityHomeState extends State<_SecurityHome>
                   unawaited(_refreshAssignedHelpdeskTickets(
                     notifyNewAssignments: true,
                   ));
+                } else if (event is Map &&
+                    event['type'] == 'notifications-updated') {
+                  unawaited(_loadNotifications());
                 }
               } catch (_) {
                 // Ignore malformed stream messages and keep the connection open.
@@ -409,12 +413,60 @@ class _SecurityHomeState extends State<_SecurityHome>
     try {
       final notifications = await _GuardApi.loadNotifications(widget.user);
       if (!mounted) return;
-      final oldIds = _notifications.map((item) => item.id).join('|');
-      final newIds = notifications.map((item) => item.id).join('|');
-      if (oldIds != newIds) setState(() => _notifications = notifications);
+      final knownIds = _notifications.map((item) => item.id).toSet();
+      final incomingOverstay = notifications.where(
+        (item) =>
+            item.referenceType == 'OVERSTAY_ALERT' &&
+            !knownIds.contains(item.id),
+      );
+      setState(() => _notifications = notifications);
+      final firstAlert = incomingOverstay.firstOrNull;
+      if (firstAlert != null && mounted) {
+        unawaited(_showOverstayAlert(firstAlert));
+      }
     } catch (_) {
       // Notifications are supplementary; keep the dashboard usable offline.
     }
+  }
+
+  Future<void> _showOverstayAlert(_GuardNotification notification) async {
+    if (!mounted) return;
+    await SystemSound.play(SystemSoundType.alert);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(
+          Icons.warning_amber_rounded,
+          color: Color(0xFFB3261E),
+          size: 34,
+        ),
+        title: Text(notification.title),
+        content: Text(notification.message),
+        actions: [
+          FilledButton(
+            onPressed: () {
+              unawaited(() async {
+                try {
+                  final alertId = notification.referenceId;
+                  if (alertId != null && alertId.isNotEmpty) {
+                    await _GuardApi.acknowledgeOverstayAlert(widget.user, alertId);
+                  }
+                  await _markNotificationRead(notification.id);
+                  if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                } catch (_) {
+                  if (mounted) {
+                    _showError('Could not acknowledge the delivery alert. Please try again.');
+                  }
+                }
+              }());
+            },
+            child: const Text('Acknowledge'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _refreshAssignedHelpdeskTickets({
@@ -2162,7 +2214,7 @@ class _SecurityHomeState extends State<_SecurityHome>
       ),
       _headerIcon(
         Icons.notifications_none_rounded,
-        badge: data.expectedCount > 0 || _notifications.isNotEmpty,
+        badgeCount: _notifications.length,
         onTap: _openNotifications,
       ),
       const SizedBox(width: 9),
@@ -2186,7 +2238,7 @@ class _SecurityHomeState extends State<_SecurityHome>
 
   Widget _headerIcon(
     IconData icon, {
-    required bool badge,
+    required int badgeCount,
     required VoidCallback onTap,
   }) => InkWell(
     onTap: onTap,
@@ -2203,16 +2255,28 @@ class _SecurityHomeState extends State<_SecurityHome>
         alignment: Alignment.center,
         children: [
           Icon(icon, color: const Color(0xFF68748A), size: 21),
-          if (badge)
-            const Positioned(
-              right: 10,
-              top: 9,
-              child: DecoratedBox(
+          if (badgeCount > 0)
+            Positioned(
+              right: 4,
+              top: 4,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Color(0xFFFF6F72),
-                  shape: BoxShape.circle,
+                  color: const Color(0xFFFF6F72),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: SizedBox(width: 7, height: 7),
+                child: Text(
+                  badgeCount > 99 ? '99+' : '$badgeCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    height: 1,
+                  ),
+                ),
               ),
             ),
         ],
@@ -3488,8 +3552,6 @@ class _GuardSnapshot {
   int get activeCount => passes
       .where((pass) => pass.status == 'INSIDE' || pass.status == 'OVERSTAY')
       .length;
-  int get expectedCount =>
-      passes.where((pass) => pass.status == 'EXPECTED').length;
   int get arrivedCount =>
       passes.where((pass) => pass.status == 'ARRIVED').length;
   List<_GuardPass> get actionablePasses => passes
@@ -4212,12 +4274,16 @@ class _GuardNotification {
     required this.id,
     required this.title,
     required this.message,
+    this.referenceType,
+    this.referenceId,
     this.createdAt,
   });
 
   final String id;
   final String title;
   final String message;
+  final String? referenceType;
+  final String? referenceId;
   final DateTime? createdAt;
 
   factory _GuardNotification.fromJson(Map<String, dynamic> json) =>
@@ -4225,6 +4291,8 @@ class _GuardNotification {
         id: '${json['id'] ?? ''}',
         title: '${json['title'] ?? json['subject'] ?? 'Notification'}',
         message: '${json['message'] ?? ''}',
+        referenceType: json['reference_type']?.toString(),
+        referenceId: json['reference_id']?.toString(),
         createdAt: DateTime.tryParse('${json['created_at'] ?? ''}'),
       );
 }
@@ -4624,6 +4692,17 @@ class _GuardApi {
     await patch(
       '/gates/notifications/${Uri.encodeComponent(id)}/read',
       const {},
+      user.accessToken,
+    );
+  }
+
+  static Future<void> acknowledgeOverstayAlert(
+    AuthenticatedUser user,
+    String alertId,
+  ) async {
+    await patch(
+      '/visitors/overstay-alerts/${Uri.encodeComponent(alertId)}',
+      const {'status': 'ACKNOWLEDGED'},
       user.accessToken,
     );
   }

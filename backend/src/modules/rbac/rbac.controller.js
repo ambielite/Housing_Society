@@ -9,7 +9,10 @@ const listPermissions = asyncHandler(async (req, res) => {
 
 const listRoles = asyncHandler(async (req, res) => {
   const roles = await service.listRoles(req.user.societyId);
-  return ApiResponse.success(res, roles);
+  const visibleRoles = req.user.roles.includes('SUPER_ADMIN')
+    ? roles
+    : roles.filter((role) => !['SUPER_ADMIN', 'SOCIETY_ADMIN'].includes(role.code));
+  return ApiResponse.success(res, visibleRoles);
 });
 
 const createRole = asyncHandler(async (req, res) => {
@@ -46,10 +49,16 @@ const removePermissionFromRole = asyncHandler(async (req, res) => {
 });
 
 const assignRoleToUser = asyncHandler(async (req, res) => {
+  const isSuperAdmin = req.user.roles.includes('SUPER_ADMIN');
+  const isSocietyAdminRole = String(req.body.roleCode || '').toUpperCase() === 'SOCIETY_ADMIN';
   const roles = await service.assignRoleToUser({
     userId: req.body.userId,
     roleCode: req.body.roleCode,
-    societyId: req.body.societyId ?? req.user.societyId,
+    societyId: isSuperAdmin && isSocietyAdminRole
+      ? null
+      : Object.prototype.hasOwnProperty.call(req.body, 'societyId')
+      ? req.body.societyId
+      : req.user.societyId,
     assignedBy: req.user.id,
   });
   return ApiResponse.success(res, roles, 'Role assigned to user');

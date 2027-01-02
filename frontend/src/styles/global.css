@@ -199,6 +199,15 @@ a { text-decoration: none; color: inherit; }
 .current-society { display: flex; flex-direction: column; }
 .topbar-label { font-size: 11px; color: var(--topbar-muted); margin-bottom: 2px; }
 .current-society strong { font-size: 14px; font-weight: 600; color: var(--topbar-text); }
+.society-switcher-wrap { min-width: 150px; }
+.society-switcher {
+  max-width: min(260px, 28vw); min-height: 38px; padding: 0 34px 0 12px;
+  border: 1px solid var(--topbar-control-border); border-radius: 9px;
+  background: var(--topbar-control-bg); color: var(--topbar-text);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.society-switcher:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.society-switcher option { color: #182235; background: #fff; }
 
 .theme-toggle, .notification-button {
   width: 38px; height: 38px; padding: 0; display: flex; align-items: center; justify-content: center;
@@ -350,6 +359,8 @@ textarea.input { resize: vertical; }
 .input-toggle--icon:hover { color: #0f4fc4; }
 .input-toggle--icon:focus-visible { outline: 2px solid #1263eb; outline-offset: 1px; border-radius: 6px; }
 .field-hint { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.user-unassigned-society-option { display: flex; align-items: center; gap: 8px; margin-top: 14px; cursor: pointer; }
+.user-unassigned-society-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
 .phone-guidance { display: block; margin-top: 4px; color: #dc2626; font-size: 11px; font-weight: 500; }
 .field-error { margin-top: 6px; color: var(--danger); font-size: 12px; }
 .form-narrow { max-width: 460px; }

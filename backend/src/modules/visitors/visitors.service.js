@@ -4,6 +4,7 @@ const repository = require('./visitors.repository');
 const gatesRepository = require('../gates/gates.repository');
 const { notifySocietyAdmins } = require('../notifications/notification/adminActivityNotification');
 const deliveriesRepository = require('../deliveries/deliveries.repository');
+const securityEvents = require('../gates/securityEvents');
 
 const requireResidentId = async (user) => {
   if (!user.societyId) {
@@ -403,7 +404,29 @@ const recordExit = async (id, { capturedBy }) => {
     capturedBy,
   });
 
-  return repository.updatePassStatus(id, 'EXITED');
+  const updated = await repository.updatePassStatus(id, 'EXITED');
+  await deliveriesRepository.syncStatusFromVisitorPass(id, 'EXITED');
+  const resolved = await query(
+    `UPDATE overstay_alerts
+        SET status = 'RESOLVED', acknowledged_by = $2
+      WHERE visitor_pass_id = $1 AND status = 'OPEN'
+      RETURNING id`,
+    [id, capturedBy || null],
+  );
+  for (const alert of resolved.rows) {
+    const notification = await query(
+      `UPDATE notifications
+          SET is_read = true, read_at = now(), updated_at = now()
+        WHERE reference_type = 'OVERSTAY_ALERT' AND reference_id = $1
+          AND is_read = false
+        RETURNING user_id`,
+      [alert.id],
+    );
+    for (const row of notification.rows) {
+      securityEvents.publishNotificationsUpdated(row.user_id);
+    }
+  }
+  return updated;
 };
 
 const cancelPass = async (id) => {
@@ -424,10 +447,8 @@ const listGateEvents = (query) => repository.listGateEvents(query);
 // --- overstay alerts ("...or overstay triggered" branch) ------------------------
 
 /**
- * No background scheduler exists yet (same caveat as every other phase),
- * so overstay detection is a manual/explicit call rather than an
- * automatic timer - a guard, admin, or a future scheduled job calls this
- * once a pass has been INSIDE longer than the configured threshold.
+ * This remains available for explicit/manual overstay actions. Automatic
+ * detection is handled by the delivery-overstay scheduler.
  */
 const triggerOverstay = async (passId, { durationMinutes }) => {
   const pass = await repository.findPassById(passId);
@@ -439,6 +460,7 @@ const triggerOverstay = async (passId, { durationMinutes }) => {
   }
   const alert = await repository.createOverstayAlert({ visitorPassId: passId, durationMinutes });
   await repository.updatePassStatus(passId, 'OVERSTAY');
+  await deliveriesRepository.syncStatusFromVisitorPass(passId, 'OVERSTAY');
   return alert;
 };
 

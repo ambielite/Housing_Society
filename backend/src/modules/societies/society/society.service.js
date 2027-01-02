@@ -1,6 +1,7 @@
 const societyRepository = require("./society.repository");
 const usersRepository = require("../../users/users.repository");
 const assertUniqueEmail = require("../../../common/assertUniqueEmail");
+const ApiError = require("../../../common/ApiError");
 const Society = require("./society.model");
 const { saveSocietyLogo, removeSocietyLogo } = require("./societyLogo.storage");
 
@@ -22,11 +23,20 @@ const getAllSocieties = async (user) => {
     return societyRepository.findSocietiesByIds(accessible.map((society) => society.id));
 };
 
-const getSocietyById = async (id) => {
+const assertSocietyAccess = async (id, user) => {
+    if (user?.roles?.includes("SUPER_ADMIN")) return;
+    if (!user?.id || !await usersRepository.hasSocietyAccess(user.id, id)) {
+        throw new ApiError(403, "You do not have access to this society");
+    }
+};
+
+const getSocietyById = async (id, user) => {
+    await assertSocietyAccess(id, user);
     return await societyRepository.findSocietyById(id);
 };
 
-const updateSociety = async (id, data, logoFile) => {
+const updateSociety = async (id, data, logoFile, user) => {
+    await assertSocietyAccess(id, user);
     if (data.email) data.email = data.email.trim().toLowerCase();
     if (data.email !== undefined) await assertUniqueEmail({ model: Society, email: data.email, excludeId: id, message: "A society with this email already exists." });
     const current = await societyRepository.findSocietyById(id);
@@ -48,7 +58,8 @@ const updateSociety = async (id, data, logoFile) => {
     }
 };
 
-const deleteSociety = async (id) => {
+const deleteSociety = async (id, user) => {
+    await assertSocietyAccess(id, user);
     const society = await societyRepository.findSocietyById(id);
     const deleted = await societyRepository.deleteSociety(id);
     if (deleted) removeSocietyLogo(society?.logoUrl);
@@ -60,5 +71,6 @@ module.exports = {
     getAllSocieties,
     getSocietyById,
     updateSociety,
-    deleteSociety
+    deleteSociety,
+    assertSocietyAccess
 };

@@ -83,7 +83,8 @@ const linkVisitorPass = async (deliveryId, visitorPassId) => {
 const syncStatusFromVisitorPass = async (visitorPassId, status) => {
   const result = await db.query(
     `UPDATE deliveries SET status = $2, updated_at = now()
-      WHERE visitor_pass_id = $1 AND status IN ('EXPECTED', 'ARRIVED')
+      WHERE visitor_pass_id = $1
+        AND status IN ('EXPECTED', 'ARRIVED', 'INSIDE', 'OVERSTAY')
       RETURNING *`,
     [visitorPassId, status],
   );

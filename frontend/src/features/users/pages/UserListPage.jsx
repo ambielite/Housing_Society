@@ -235,7 +235,7 @@ export default function UserListPage() {
       />
       </section>
       {showNewUser && <Modal className="user-create-dialog" title="New user" onClose={() => !creatingUser && setShowNewUser(false)} busy={creatingUser}>
-        <UserForm mode="create" initialValues={{}} societyId={societyId} onSubmit={createUser} submitting={creatingUser} submitError={createError} onCancel={() => setShowNewUser(false)} />
+        <UserForm mode="create" initialValues={{}} societyId={societyId} allowUnassignedSociety={currentUser?.roles?.includes('SUPER_ADMIN')} onSubmit={createUser} submitting={creatingUser} submitError={createError} onCancel={() => setShowNewUser(false)} />
       </Modal>}
     </PageContainer>
   );

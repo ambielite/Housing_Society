@@ -16,7 +16,8 @@ import ConfirmDialog from '../../../components/ui/ConfirmDialog';
  *   onChanged(message): called after a successful change so the page can reload
  */
 export default function UserRolesCard({ userId, roleCodes, societyId, isSelf, onChanged }) {
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
+  const isSuperAdmin = user?.roles?.includes('SUPER_ADMIN');
   const canManage = hasPermission('USER_ROLE_ASSIGN');
   const canListRoles = canManage && hasPermission('ROLE_READ');
 
@@ -26,7 +27,9 @@ export default function UserRolesCard({ userId, roleCodes, societyId, isSelf, on
   const [error, setError] = useDashboardFeedback('', 'error');
   const [removing, setRemoving] = useState(null); // role code waiting for confirmation
 
-  const allRoles = roles.data || [];
+  const hiddenAdminRoles = new Set(['SUPER_ADMIN', 'SOCIETY_ADMIN']);
+  const allRoles = (roles.data || []).filter((role) => isSuperAdmin || !hiddenAdminRoles.has(role.code));
+  const visibleRoleCodes = roleCodes.filter((code) => isSuperAdmin || !hiddenAdminRoles.has(code));
   const nameFor = (code) => allRoles.find((r) => r.code === code)?.name || humanize(code);
   const options = allRoles.filter((r) => r.status === 'ACTIVE' && !roleCodes.includes(r.code));
 
@@ -35,7 +38,8 @@ export default function UserRolesCard({ userId, roleCodes, societyId, isSelf, on
     setBusy(true);
     setError('');
     try {
-      await rbacApi.assignRoleToUser({ userId, roleCode: selected, societyId });
+      const globalSocietyAdmin = selected === 'SOCIETY_ADMIN' && user?.roles?.includes('SUPER_ADMIN');
+      await rbacApi.assignRoleToUser({ userId, roleCode: selected, societyId: globalSocietyAdmin ? null : societyId });
       setSelected('');
       onChanged('Role assigned.');
     } catch (err) {
@@ -64,11 +68,15 @@ export default function UserRolesCard({ userId, roleCodes, societyId, isSelf, on
       <h2 className="section-title">Roles</h2>
       {error && <Alert>{error}</Alert>}
 
-      {roleCodes.length === 0 ? (
-        <p className="muted">No role assigned yet. Without a role this user can sign in but can't open anything.</p>
+      {visibleRoleCodes.length === 0 ? (
+        <p className="muted">
+          {roleCodes.length === 0
+            ? "No role assigned yet. Without a role this user can sign in but can't open anything."
+            : 'No roles are visible for this account.'}
+        </p>
       ) : (
         <span className="chips">
-          {roleCodes.map((code) => (
+          {visibleRoleCodes.map((code) => (
             <span key={code} className="chip">
               {nameFor(code)}
               {canManage && !isSelf && (

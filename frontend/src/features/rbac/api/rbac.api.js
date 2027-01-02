@@ -24,7 +24,7 @@ export const removePermission = (id, permissionCode) =>
 // or take effect for that user.
 export const assignRoleToUser = ({ userId, roleCode, societyId }) =>
   api
-    .post('/rbac/user-roles', { userId, roleCode, ...(societyId ? { societyId } : {}) }, { skipSociety: true })
+    .post('/rbac/user-roles', { userId, roleCode, ...(societyId !== undefined ? { societyId } : {}) }, { skipSociety: true })
     .then(unwrap);
 export const removeRoleFromUser = (userId, roleCode, societyId) =>
   api
